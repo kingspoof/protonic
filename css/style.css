@@ -150,7 +150,8 @@ dialog h2:focus { outline: none; }
 .guesses + .meta { margin-top: 12px; }
 .guesses .btn { white-space: normal; padding: 14px; }
 
-dialog.design { width: min(680px, calc(100vw - 32px)); }
+dialog.design { width: min(880px, calc(100vw - 32px)); padding-bottom: 0; }
+.design .actions { position: sticky; bottom: 0; margin: 12px 0 0; padding: 12px 0 18px; background: var(--panel); }
 .btn.small { padding: 4px 10px; font-size: 13px; margin-top: 6px; }
 fieldset { border: 0; padding: 0; margin-top: 16px; min-width: 0; }
 legend { font-weight: 600; padding: 0; margin-bottom: 7px; }

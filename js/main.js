@@ -377,10 +377,10 @@ function designDialog(d) {
   const flaw = s.analyses[d.id]?.report?.flaw;
   const wrong = flaw && (flaw === 'look' || flaw === 'beam' ? flaw : 'layers');
   const head = (part, title) => `<legend>${title}</legend><p class="hint">${d.theory.predicts[part]}</p>${wrong === part ? `<p class="need">Change this. ${s.analyses[d.id].report.text}</p>` : ''}`;
-  openModal(`<h2 tabindex="-1" autofocus>${d.code}</h2><p class="meta">Three choices. The theory has a hint for each.</p>
+  openModal(`<h2 tabindex="-1" autofocus>${d.code}</h2><p class="meta">Smash protons together, read out the detector, and pick what to search the data for. The yellow lines are what the theory predicts.</p>
     <fieldset>${head('beam', '1. How hard to hit')}<div class="picks three">${BEAMS.map((b, i) => pick('radio', 'beam', i, draft.beam === i, `${b.name}, ${b.energy[d.stage]}`, b.desc)).join('')}</div></fieldset>
-    <fieldset>${head('layers', '2. Which layers to read out')}<div class="picks">${layers.map((p) => pick('checkbox', 'layers', p.id, draft.layers.includes(p.id), G.partName(s, p), `${p.sees} ${s.parts[p.id] ? (s.parts[p.id] > 1 ? `Level ${s.parts[p.id]}.` : '') : `<em>Not built yet: ${money(p.costs[0])} under Build.</em>`}`, !s.parts[p.id])).join('')}</div><p class="meta" id="readout"></p></fieldset>
-    <fieldset>${head('look', '3. What to look for')}<div class="picks three">${d.theory.looks.map((id) => LOOKS.find((l) => l.id === id)).map((l) => pick('radio', 'look', l.id, draft.look === l.id, l.name)).join('')}</div></fieldset>
+    <fieldset>${head('layers', '2. Which layers to read out')}<div class="picks three">${layers.map((p) => pick('checkbox', 'layers', p.id, draft.layers.includes(p.id), G.partName(s, p), `${p.sees} ${s.parts[p.id] ? (s.parts[p.id] > 1 ? `Level ${s.parts[p.id]}.` : '') : `<em>Not built yet: ${money(p.costs[0])} under Build.</em>`}`, !s.parts[p.id])).join('')}</div><p class="meta" id="readout"></p></fieldset>
+    <fieldset>${head('look', '3. What to look for')}<div class="picks three">${d.theory.looks.map((id) => LOOKS.find((l) => l.id === id)).map((l) => pick('radio', 'look', l.id, draft.look === l.id, l.name, l.desc)).join('')}</div></fieldset>
     <div class="actions"><button class="btn primary" id="run" data-run="${d.id}"></button><button class="btn">${old ? 'Keep the old design' : 'Not now'}</button></div>`, 'design');
   modal.querySelector('fieldset .need')?.parentElement.scrollIntoView({ block: 'nearest' }); // on a phone it is below the fold
   const cost = G.setupCost(s, d);
