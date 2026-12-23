@@ -20,7 +20,7 @@ Push to GitHub, then Settings → Pages → Deploy from a branch → `main`, fol
 
 - `js/data.js`: all content (machines, detector parts, analyses, constants, jokes). Start here to change the game.
 - `js/sim.js`: game rules, without any DOM.
-- `js/detector.js`, `js/plot.js`: the event display and the histogram.
+- `js/detector.js`, `js/plot.js`: the event display and the histogram. `js/scene.js` is the small 3D engine behind the first.
 - `js/main.js`: the interface, saving and the game loop.
 - `tools/playtest.mjs`: a bot that plays the game to check pacing. Run `npm run playtest` after changing costs or times.
 
