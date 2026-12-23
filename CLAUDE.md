@@ -38,7 +38,8 @@ This changes the real save in localStorage. Reset it afterwards with Log → Sta
 | --- | --- |
 | `js/data.js` | All content: machines, parts, tools, analyses, particles, constants, Council questions, budget trouble, incidents, news. Most changes belong here. |
 | `js/sim.js` | All rules. No DOM, because the playtest bot runs it in Node. |
-| `js/detector.js` | Event display canvas. `drawFixedTarget` for Linac and PS, `drawCollider` from the SPS on. Also `fitCanvas`, the HiDPI helper. |
+| `js/scene.js` | Tiny 3D engine for the 2D canvas: camera, shaded solids, and `rings`, which draws concentric pieces back to front. |
+| `js/detector.js` | Event display canvas, a cutaway in perspective. `targetScene`/`targetEvents` for Linac and PS, `colliderScene`/`colliderEvents` from the SPS on. The scene is drawn once and cached until a part, the stage or the size changes; events are drawn on top every frame. Also `fitCanvas`, the HiDPI helper. |
 | `js/plot.js` | Bump-hunt canvas: data with fit on top, data − background below. |
 | `js/main.js` | UI, dialogs, saving, loops. |
 | `tools/playtest.mjs` | The pacing bot. |
@@ -60,7 +61,7 @@ The sidebar and alerts are rebuilt from HTML strings only when the string change
 
 - **Costs, times, rewards, gating or `sim.js`:** run `npm run playtest`. Every run must finish. The bot takes about 20 minutes at skill 0.6 and runs out of money about 4 times. `node tools/playtest.mjs 40 0.6 8` also mashes the grant button 8 times a second; that should save only a minute or two. It reads instantly, so 25–30 minutes for a person is an estimate, not a measurement. Watch the printed timeline for long gaps.
 - **New analysis:** add it to `DISCOVERIES`, add its decay to `SIGNATURE` in `detector.js`, and make sure its `particles` and `constants` ids exist.
-- **New detector part:** add it to `PARTS`, and draw it in both `drawCollider` and `drawFixedTarget` if it can be bought before the SPS.
+- **New detector part:** add it to `PARTS`, and draw it in `barrel` or `endcap` (collider), and in `targetScene` too if it can be bought before the SPS. There is no depth buffer: pieces passed to one `rings` call must not overlap in radius, and calls must go from the far end of the beam to the near end.
 - **State shape:** old saves are merged over `newState()`, and so is `next`, so new top-level fields and timers are safe. A new part is not, because `parts` is replaced as a whole. For that or any other incompatible change, raise `v` in `newState()` and the check in `load()`; old saves are then dropped.
 - **UI:** look at it at about 1280×800 and at 375 px wide. Below 900 px everything stacks and alerts are pinned to the bottom. Keep keyboard control of the plot (arrow keys, shift to resize) and `prefers-reduced-motion`.
 - If you cannot open a browser in this session, say so rather than claiming the UI was checked.
