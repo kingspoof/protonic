@@ -64,6 +64,38 @@ export const TOOLS = [
     desc: 'Tunes the selection cut automatically. Call it AI in the grant proposal.' },
 ];
 
+// ---------- theories and experiments ----------
+// A discovery with a `theory` is not simply started. Its place in TREE has to open, the player pays a theorist
+// for predictions, and then designs an experiment: beam, layers to read out, and what to look for.
+// The right layers are the keys of `needs`. `good` holds the other two answers. `report` is what the shift
+// crew says when a choice is wrong, so it should explain without handing over the answer.
+export const BEAMS = [
+  { name: 'Gentle', energy: { ps: '5 GeV', sps: '60 GeV' }, desc: 'Mostly makes light things, in huge numbers.' },
+  { name: 'Medium', energy: { ps: '14 GeV', sps: '270 GeV' }, desc: 'A compromise. Every committee likes it.' },
+  { name: 'Full power', energy: { ps: '26 GeV', sps: '540 GeV' }, desc: 'For heavy things, and for breaking things.' },
+];
+export const LOOKS = [
+  { id: 'bounce', name: 'Particles that bounce back hard' },
+  { id: 'flashes', name: 'Two flashes of light' },
+  { id: 'vee', name: 'Two tracks that start in empty space' },
+  { id: 'walkers', name: 'Two particles that cross everything' },
+  { id: 'missing', name: 'Something invisible, by what is missing' },
+];
+
+// The theory tree: x from 0 (matter) to 1 (forces), row from the top, and what each node grows out of.
+export const TREE = {
+  proton: { x: 0.5, row: 0, from: [] },
+  quarks: { x: 0, row: 1, from: ['proton'] }, pion: { x: 1, row: 1, from: ['proton'] },
+  twin1: { x: 0.5, row: 2, from: ['pion'] }, twin2: { x: 0.5, row: 3, from: ['twin1'] }, twin3: { x: 0.5, row: 4, from: ['twin2'] },
+  kaon: { x: 0, row: 2, from: ['quarks'] }, gluon: { x: 1, row: 2, from: ['pion'] },
+  charm: { x: 0, row: 3, from: ['kaon'] }, w: { x: 1, row: 3, from: ['gluon'] },
+  upsilon: { x: 0, row: 4, from: ['charm'] }, z: { x: 1, row: 4, from: ['w'] },
+  top: { x: 0, row: 5, from: ['upsilon'] }, ckm: { x: 0.333, row: 5, from: ['upsilon'] },
+  ztt: { x: 0.667, row: 5, from: ['z'] }, higgs: { x: 1, row: 5, from: ['z'] },
+  hbb: { x: 0.333, row: 6, from: ['higgs'] }, htt: { x: 0.667, row: 6, from: ['ztt', 'higgs'] },
+  hh: { x: 0.5, row: 7, from: ['hbb', 'htt'] },
+};
+
 // Each analysis is a bump hunt. mu/sigma: signal peak; S1: signal events in the full dataset;
 // snr: S/√B in the peak at nominal resolution; k: how fast the background falls;
 // secs: time to collect the full dataset on the minimum machine with no upgrades.
@@ -78,7 +110,11 @@ export const DISCOVERIES = [
     hint: 'Drag across the plot to put the signal window over the bump. Push the significance past 5σ, then claim it.',
     text: 'Before discovering anything else, work out what you are. You weigh 938 MeV, and barely 1% of that comes from your quarks. The rest is pure binding energy.' },
   { id: 'quarks', name: 'Something inside', title: 'Point-like constituents in the proton', channel: 'deep inelastic scattering', stage: 'ps', needs: { tracker: 1 }, res: ['tracker'],
-    code: 'Something inside', see: 'your fellow protons, bouncing off something small and hard',
+    code: 'You have parts', see: 'something small and hard inside you',
+    theory: { cost: 1, setup: 0.5, good: { beam: 2, look: 'bounce' },
+      pitch: 'There are far too many particles. A theorist has tidied them up by claiming that things like you are made of three smaller things. Nobody has seen one, the theorist included.',
+      predicts: ['The parts sit deep inside you. A soft touch only feels the outside.', 'If they are small and hard, some particles will not pass through.', 'You need to see where everything went afterwards.'],
+      report: { look: 'Nothing unusual. If there were pebbles in a snowball, how would you notice?', beam: 'We are only tickling the outside of the proton.', tracker: 'Something flew off somewhere. We have no idea where.' } },
     guess: { ask: 'What is inside you?',
       clues: ['Some collisions bounce back hard, as if they hit a pebble.', 'The pebbles are point-like, as far as anyone can tell.', 'Each carries about a third of your momentum.'],
       options: ['Quarks', 'A smaller proton', 'Electrons', 'Mostly jam'] },
@@ -88,7 +124,11 @@ export const DISCOVERIES = [
     hint: 'Whatever is in there carries about a third of your momentum. Look around x = 1/3.',
     text: 'You are not elementary. Sorry. Hit a proton hard enough and it behaves like three tiny points: two up quarks and one down.' },
   { id: 'pion', name: 'Two flashes of light', title: 'Observation of π⁰ → γγ', channel: 'π⁰ → γγ', stage: 'ps', needs: { ecal: 1 }, res: ['ecal'],
-    code: 'Two flashes of light', see: 'they always come as a pair',
+    code: 'Nuclear glue', see: 'something light that holds nuclei together',
+    theory: { cost: 1, setup: 0.5, good: { beam: 0, look: 'flashes' },
+      pitch: 'Protons repel each other, and yet they sit together in every nucleus. A theorist suggests that something is being passed around in there to hold them. It should be possible to knock one loose.',
+      predicts: ['It weighs about a seventh of you, so it is cheap to make.', 'One kind has no charge. It leaves no track.', 'That kind is gone at once, and turns into pure light.'],
+      report: { look: 'Plenty of particles, none of them from this. What does pure light look like when it hits something?', beam: 'Too violent. The light stuff drowns in debris.', ecal: 'Whatever it was, it went straight through. Nothing here stops light.' } },
     guess: { ask: 'What made the flashes?',
       clues: ['Two flashes of light, always together.', 'Added up they weigh 135 MeV, a seventh of you.', 'It left no track, so it has no charge.'],
       options: ['A neutral pion', 'An electron', 'Another proton', 'A firefly'] },
@@ -98,7 +138,11 @@ export const DISCOVERIES = [
     hint: 'Add the two flashes together. If they came from one thing, there is one narrow bump.',
     text: 'The neutral pion lives for about 10⁻¹⁶ s and then turns into two photons. Calorimeters are still calibrated with it today.' },
   { id: 'kaon', name: 'That is strange', title: 'Observation of K⁰ₛ → π⁺π⁻', channel: 'K⁰ₛ → π⁺π⁻', stage: 'ps', needs: { tracker: 1, magnet: 1 }, res: ['tracker'],
-    code: 'The late V', see: 'two tracks in a V, starting in empty space',
+    code: 'Some things refuse to die', see: 'something that lives far too long',
+    theory: { cost: 2, setup: 1, good: { beam: 1, look: 'vee' },
+      pitch: 'Some particles are made in an instant and then take forever to fall apart. A theorist says they carry a property that is hard to get rid of. The theorist has named it, but refuses to be quoted.',
+      predicts: ['It weighs about half of you: not light, not heavy.', 'It has no charge, and travels a few centimetres unseen before it falls apart.', 'It leaves two charged pieces. To weigh those, you have to bend them.'],
+      report: { look: 'Nothing. It is invisible until it dies, and it does not die where it was born.', beam: 'We make a few, but this is the wrong energy for something half your weight.', tracker: 'Two charged pieces, apparently. We cannot see their paths.', magnet: 'Lovely tracks, all perfectly straight. We cannot weigh something that does not bend.' } },
     guess: { ask: 'What decayed there?',
       clues: ['Two charged tracks, from a point where nothing happened.', 'It flew centimetres first. Down here, that is an eternity.', '498 MeV: about half of you.'],
       options: ['A kaon, with a new kind of quark', 'Two protons in disguise', 'Two tracks that met by chance', 'A crooked tracker'] },
@@ -108,7 +152,11 @@ export const DISCOVERIES = [
     hint: 'Try the selection slider: tighter cuts remove background, but signal too.',
     text: 'Made quickly, decaying slowly. Physicists found this strange, and then ran with it as a name for the third quark.' },
   { id: 'charm', name: 'The November Revolution', title: 'Observation of J/ψ → μ⁺μ⁻', channel: 'J/ψ → μ⁺μ⁻', stage: 'ps', needs: { tracker: 1, magnet: 1, muon: 1 }, res: ['tracker', 'muon'],
-    code: 'It walks through walls', see: 'two particles that cross everything you built',
+    code: 'A partner is missing', see: 'one quark too few',
+    theory: { cost: 3, setup: 1.5, good: { beam: 2, look: 'walkers' },
+      pitch: 'With three quarks, the sums predict decays that nobody has ever seen. With a fourth, they cancel. Adding a particle because the algebra looks nicer is what theorists call evidence.',
+      predicts: ['It is heavier than you. Bound to its own antiquark, more than three times.', 'Now and then the pair turns into two charged particles that ignore matter.', 'Those two get through every wall. Catch them behind it, and bend them to weigh them.'],
+      report: { look: 'Debris, everywhere. The two you want are the ones that debris cannot follow.', beam: 'Not enough energy to make anything this heavy.', tracker: 'Something came out of the back. We do not know which way it went.', magnet: 'Straight tracks. No bend, no weight.', muon: 'Everything stops before the end, or we are not looking behind the end.' } },
     guess: { ask: 'What is this spike?',
       clues: ['Two particles walked through the whole detector.', '3.1 GeV, more than three of you.', 'The spike is absurdly narrow, so it lives far longer than something this heavy should.'],
       options: ['A new quark orbiting its own antiquark', 'Three protons in a trench coat', 'A heavier kaon', 'A loose cable'] },
@@ -207,6 +255,35 @@ export const DISCOVERIES = [
     particles: [], constants: ['kl'], boost: { fcc: 1.5 }, cap: { hl: 1 },
     hint: 'Roughly one collision in two trillion makes two Higgs bosons. Only 7.3% of those decay to bbττ. Good luck.',
     text: 'You did it. Two Higgs bosons from one collision, seen by CMS. The rate tells you how the Higgs talks to itself, and so what shape the vacuum of the universe has.' },
+];
+
+// Theories that are wrong. They look like any other until a good experiment has a full dataset and no bump.
+// Ruling one out pays a little and opens the next excuse. `reward` must stay below what the path costs.
+export const DEAD_ENDS = [
+  { id: 'twin1', wrong: true, name: 'No twins here', stage: 'ps', needs: { tracker: 1, ecal: 1 }, res: [],
+    code: 'Everything has a twin', see: 'a hidden partner for every particle',
+    theory: { cost: 2, setup: 1, good: { beam: 2, look: 'missing' },
+      pitch: 'Every particle has a secret twin. It fixes three problems at once, and the mathematics is so beautiful that two people cried at the seminar.',
+      predicts: ['The twins are heavier than anything you have made so far.', 'The lightest one touches nothing. It leaves, and takes its momentum along.', 'To notice what is missing, measure everything that is not: tracks and light.'],
+      report: { look: 'Nothing. Then again, the theory did say you cannot see it.', beam: 'The twins are heavy. This beam is not.', tracker: 'The momentum does not add up, but we are not measuring half of it.', ecal: 'Something is missing. It is the light we never measured.' } },
+    xlabel: 'missing momentum [GeV]', range: [1, 7], mu: 4, sigma: 0.4, S1: 800, snr: 6, k: 2, secs: 90, reward: 2,
+    text: 'No twins, up to the mass you can reach. The theorist is delighted: “Of course not. They were always going to be a bit heavier.”' },
+  { id: 'twin2', wrong: true, name: 'Still no twins', stage: 'sps', needs: { tracker: 1, ecal: 1, hcal: 1 }, res: [],
+    code: 'The twins are a bit heavier', see: 'the same twins, further away',
+    theory: { cost: 6, setup: 2, good: { beam: 2, look: 'missing' },
+      pitch: 'The theory has been updated. The twins are just out of reach of your last machine, and well within reach of this one. It is still very beautiful.',
+      predicts: ['Heavier than last time. Exactly how much is a matter of taste.', 'They come with jets, and jets have to be stopped to be measured.', 'As before, the lightest twin leaves without a trace.'],
+      report: { look: 'Jets, jets, jets. The twins would be in what is not there.', beam: 'Below the new mass. The theorist sighed audibly.', tracker: 'Half the event is unmeasured, so half the event is missing.', ecal: 'Something is missing. It is the light we never measured.', hcal: 'Jets punch straight through. Every event looks like a discovery.' } },
+    xlabel: 'missing momentum [GeV]', range: [20, 140], mu: 80, sigma: 8, S1: 800, snr: 5.5, k: 2.5, secs: 170, reward: 6,
+    text: 'Nothing. The theory has 105 extra free parameters, and you have ruled out some values of some of them. The theorist is adjusting the rest.' },
+  { id: 'twin3', wrong: true, name: 'Goodbye, twins', stage: 'sps', needs: { tracker: 2, muon: 1, trigger: 1 }, res: [],
+    code: 'The twins are hiding', see: 'twins that were there all along',
+    theory: { cost: 10, setup: 3, good: { beam: 1, look: 'walkers' },
+      pitch: 'New idea: the twins are not heavier at all. They have been in your data the whole time, disguised as something boring. Nobody looked, because nobody was that desperate.',
+      predicts: ['Not so heavy after all, but too much for a gentle beam.', 'They come in pairs, carry charge, and live long enough to leave the building.', 'They look boring, so something has to decide to keep them. And you need sharp tracks.'],
+      report: { look: 'These twins are not invisible. They walk out of the front door.', beam: 'Wrong energy. The twins are somewhere in the middle, allegedly.', tracker: 'Our tracks are too blurry to tell a twin from a muon.', muon: 'If anything left the building, nobody was watching the exit.', trigger: 'The interesting events were thrown away. We think. They are gone.' } },
+    xlabel: 'mass from time of flight [GeV]', range: [10, 100], mu: 45, sigma: 6, S1: 800, snr: 5.5, k: 2, secs: 190, reward: 12,
+    text: 'Nothing, again. In the real world this is supersymmetry, and the search goes on: no twin has been found, and nobody can rule all of them out. You keep the detector. The theorist has moved to dark matter.' },
 ];
 
 export const PARTICLES = [

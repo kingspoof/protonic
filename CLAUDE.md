@@ -20,6 +20,7 @@ Decided with the owner. Keep to these unless they say otherwise.
 npm start          # serves on http://localhost:8137 (python3 http.server; ES modules do not load from file://)
 npm run playtest   # a bot plays the full game 9 times and prints pacing
 node tools/playtest.mjs 40 0.35   # runs, skill (1 = perfect, 0.35 = clumsy)
+node tools/playtest.mjs 30 0.6 1    # third number: chance of chasing the wrong theories
 node --check js/main.js           # syntax check; there is no test suite or linter
 ```
 
@@ -52,6 +53,8 @@ The sidebar and alerts are rebuilt from HTML strings only when the string change
 
 - **Progress path:** proton → quarks, π⁰, K⁰ₛ, J/ψ (PS) → Υ, gluon, W, Z (SPS) → Z→ττ, top, CKM, H→γγ (LHC Run 1) → H→ττ, H→bb (Run 2/3) → HH evidence (HL-LHC) → HH discovery (FCC).
 - **Gating:** `DISCOVERIES[].stage` and `.needs` say what an analysis requires. `PARTS[].reqs[i]`, `STAGES[].req` and `TOOLS[].req` say which discoveries unlock a purchase. Together they form a graph: check that a change creates no cycle.
+- **Theories:** a discovery with a `theory` is not just started. Its place in `TREE` opens, the player pays for predictions, then designs an experiment: beam, layers to read out, what to look for. The right layers are the keys of `needs`, the rest is `theory.good`. A slightly wrong beam is slow, any other mistake is hopeless. At 20% of the dataset the shift report explains one mistake. Never show a theory's `needs` to the player: they are the puzzle. So far only quarks, pion, kaon and charm work this way; the rest still start with one click.
+- **Wrong theories** live in `DEAD_ENDS`, not `DISCOVERIES`, so they never count towards winning. They must look like any other theory until a good experiment has a full dataset and no bump. `exclude()` then rules one out and opens the next excuse. Paths may be long, nothing may depend on them, and the detector parts they need must be useful elsewhere.
 - **Bump hunt:** signal and background counts are Poisson-sampled into 40 bins. Significance is (observed − expected background) / √(expected background) inside the window. `snr` is S/√B in the peak at nominal resolution, `secs` is the time to collect the full dataset on the minimum machine without upgrades. A better detector narrows the peak (`resolution()`). The cut trades signal for background, with its optimum near 0.37.
 - **Claiming:** ≥ 5σ is a discovery. 3–5σ pays 25% of the reward, once. Below 3σ is a retraction and costs 15% of funds.
 - **Secrets:** no text may name a particle before it is discovered; HH → bbττ is the exception, because it is the stated goal. Get names through `describe()` and `partName()` in `sim.js`, never from `d.name` or `d.channel` directly. `code`, `see`, `xlabel`, `hint`, clues and wrong answers are shown before the reveal. Analyses can be done in different orders within a stage, so these must not name a neighbour either.
