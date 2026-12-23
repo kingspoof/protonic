@@ -1,5 +1,5 @@
 // Pure game logic: no DOM, so tools/playtest.mjs can run it in Node.
-import { STAGES, PARTS, TOOLS, DISCOVERIES, COUNCIL, BUDGET, INCIDENTS, NEWS } from './data.js';
+import { STAGES, PARTS, TOOLS, DISCOVERIES, DEAD_ENDS, TREE, COUNCIL, BUDGET, INCIDENTS, NEWS } from './data.js';
 
 export const BINS = 40;
 export const DISCOVERY_Z = 5;
@@ -8,7 +8,7 @@ export const EVIDENCE_Z = 3;
 const byId = (list) => Object.fromEntries(list.map((x) => [x.id, x]));
 export const STAGE = byId(STAGES);
 export const PART = byId(PARTS);
-export const DISC = byId(DISCOVERIES);
+export const DISC = byId([...DISCOVERIES, ...DEAD_ENDS]);
 const stageIndex = (id) => STAGES.findIndex((s) => s.id === id);
 
 export const bus = new EventTarget();
@@ -19,7 +19,7 @@ export function newState() {
     v: 1, t: 0, funding: 0, spent: 0, collisions: 0,
     stage: 0, parts: Object.fromEntries(PARTS.map((p) => [p.id, p.start || 0])),
     intensity: 0, outreach: 0, tools: {},
-    discovered: {}, evidence: {}, guesses: {}, analyses: {}, active: null,
+    discovered: {}, evidence: {}, guesses: {}, theories: {}, excluded: {}, analyses: {}, active: null,
     retractions: 0, crisis: false, won: false,
     council: null, incident: null, budget: null, slowUntil: 0,
     patience: 1, // of the grant reviewers
@@ -84,7 +84,7 @@ function expectation(s, d) {
   const [lo, hi] = d.range;
   const w = (hi - lo) / BINS;
   const sigma = resolution(s, d);
-  const S1 = d.S1 * (d.boost?.[STAGES[s.stage].id] || 1);
+  const S1 = d.S1 * signalLeft(s, d) * (d.boost?.[STAGES[s.stage].id] || 1);
   const kappa = d.k / (hi - lo);
   const area = (a, b) => (Math.exp(-kappa * (a - d.mu)) - Math.exp(-kappa * (b - d.mu))) / kappa;
   const amp = (d.S1 / d.snr) ** 2 / area(d.mu - 1.5 * d.sigma, d.mu + 1.5 * d.sigma);
@@ -151,10 +151,101 @@ export function guess(s, id, option) {
   return right;
 }
 
+// ---------- theories and experiments ----------
+// done, excluded, running (has a dataset), ready (predictions bought), open (can be bought) or closed
+export function theoryState(s, d) {
+  if (s.discovered[d.id]) return 'done';
+  if (s.excluded[d.id]) return 'excluded';
+  if (s.analyses[d.id]) return 'running';
+  if (s.theories[d.id]) return 'ready';
+  return TREE[d.id].from.every((id) => s.discovered[id] || s.excluded[id]) ? 'open' : 'closed';
+}
+
+export function fundTheory(s, id) {
+  const d = DISC[id];
+  if (!d?.theory || theoryState(s, d) !== 'open' || s.funding < d.theory.cost) return false;
+  s.funding -= d.theory.cost;
+  s.spent += d.theory.cost;
+  s.theories[id] = true;
+  log(s, `Theory funded: “${d.code}”. The theorist asked for chalk and a window.`, 'good');
+  emit('change');
+  return true;
+}
+
+// The first mistake in a design, or null. Also the order in which the shift crew notices them.
+const blindIn = (s, d, layers) => Object.keys(d.needs).filter((id) => !layers.includes(id) || s.parts[id] < d.needs[id]);
+export function designFlaw(s, d, design) {
+  const { good } = d.theory;
+  if (design.look !== good.look) return 'look';
+  return blindIn(s, d, design.layers)[0] || (design.beam !== good.beam ? 'beam' : null);
+}
+
+// How much of the signal a design keeps. A slightly wrong beam is slow, everything else is hopeless.
+// A wrong theory has no signal to keep.
+function designQuality(s, d, design) {
+  const { good } = d.theory;
+  if (d.wrong || design.look !== good.look) return 0;
+  return 0.1 ** blindIn(s, d, design.layers).length * [1, 0.75, 0.25][Math.abs(design.beam - good.beam)];
+}
+export function signalLeft(s, d) {
+  const an = s.analyses[d.id];
+  if (d.fluke && an?.design && !an.design.flaw) return an.p < d.fluke ? 1 : 0; // looks real, then fades
+  return an?.design?.quality ?? 1;
+}
+// Every layer after the first makes more data to read out.
+export const readoutSpeed = (layers) => 0.85 ** Math.max(0, layers.length - 1);
+
+const REPORT_AT = 0.12;
+// Fixing what the shift crew complained about is free. They would rather not sit through it again.
+export const setupCost = (s, d) => (s.analyses[d.id]?.report?.flaw ? 0 : d.theory.setup);
+export function runExperiment(s, id, { beam, look, layers }) {
+  const d = DISC[id];
+  if (!d?.theory || s.discovered[id] || s.excluded[id] || missingFor(s, d).length) return false;
+  const cost = setupCost(s, d);
+  if (s.funding < cost) return false;
+  if (!(beam in [0, 0, 0]) || !look || layers.some((l) => !s.parts[l])) return false;
+  s.funding -= cost;
+  s.spent += cost;
+  const design = { beam, look, layers: [...layers] };
+  // Judged once, with the detector as it is now: a later upgrade needs a new run.
+  s.analyses[id] = { ...emptyAnalysis(), design: { ...design, flaw: designFlaw(s, d, design), quality: designQuality(s, d, design) }, report: null };
+  s.active = id;
+  emit('change');
+  return true;
+}
+
+// With a full dataset and still no bump, either the design is bad, or the theory is.
+export const canExclude = (s) => !!s.analyses[s.active]?.design && !DISC[s.active].cap && s.analyses[s.active].p >= 1;
+export function exclude(s) {
+  const d = DISC[s.active], an = s.analyses[s.active];
+  if (!canExclude(s)) return null;
+  if (an.design.flaw || !d.wrong) {
+    const reason = an.design.flaw ? 'design' : 'bump';
+    log(s, reason === 'design' ? 'The referees ask if your experiment could have seen it at all. It could not.' : 'The referees think they can see a bump. Look again.', 'bad');
+    emit('refused', { d, reason });
+    return reason;
+  }
+  s.excluded[d.id] = s.t;
+  s.funding += d.reward;
+  s.active = null;
+  delete s.analyses[d.id];
+  log(s, `Ruled out: “${d.code}”. +${d.reward} MCHF.${s.evidence[d.id] ? ' Your earlier evidence has quietly left the website.' : ''}`, 'info');
+  emit('excluded', { d });
+  emit('change');
+  return 'excluded';
+}
+
 // ---------- analyses ----------
+const zeros = () => Array(BINS).fill(0);
+const emptyAnalysis = () => ({ p: 0, S: zeros(), B: zeros(), meanB: zeros(), cut: 0, win: [3, 7], cooldown: 0 });
+
 export function missingFor(s, d) {
   const out = [];
   if (s.stage < stageIndex(d.stage)) out.push(STAGE[d.stage].short);
+  if (d.theory) { // which parts it takes is for the player to work out
+    if (!s.theories[d.id] && !s.analyses[d.id]) out.push('a theory');
+    return out;
+  }
   for (const [id, level] of Object.entries(d.needs)) {
     if (s.parts[id] < level) out.push(partName(s, PART[id]) + (PART[id].costs.length > 1 ? ` Lv ${level}` : ''));
   }
@@ -168,10 +259,10 @@ export const isCapped = (s, d) => {
 
 export function startAnalysis(s, id) {
   const d = DISC[id];
-  if (!d || s.discovered[id] || missingFor(s, d).length) return false;
+  if (!d || s.discovered[id] || s.excluded[id] || missingFor(s, d).length) return false;
+  if (d.theory && !s.analyses[id]) return false; // needs a design first
   s.active = id;
-  const zeros = () => Array(BINS).fill(0);
-  s.analyses[id] ||= { p: 0, S: zeros(), B: zeros(), meanB: zeros(), cut: 0, win: [3, 7], cooldown: 0 };
+  s.analyses[id] ||= emptyAnalysis();
   emit('change');
   return true;
 }
@@ -192,6 +283,7 @@ function reprocess(an, sig, bkg) {
 function collect(s, dt, lumi) {
   const d = DISC[s.active], an = s.analyses[s.active];
   const cap = d.cap?.[STAGES[s.stage].id] ?? Infinity;
+  if (an.design) lumi *= readoutSpeed(an.design.layers);
   const dp = Math.min((lumi * dt) / (d.secs * STAGE[d.stage].lumi), Math.max(0, cap - an.p));
   if (dp > 0) {
     const { sig, bkg } = expectation(s, d);
@@ -201,7 +293,13 @@ function collect(s, dt, lumi) {
       an.B[i] += poisson(bkg[i] * dp);
       an.meanB[i] += bkg[i] * dp;
     }
-    if (an.p >= cap) reprocess(an, sig, bkg);
+    if (an.p >= cap && !an.design?.flaw) reprocess(an, sig, bkg);
+  }
+  if (an.design && !an.report && an.p >= REPORT_AT) {
+    const { flaw } = an.design;
+    an.report = { flaw, text: flaw ? d.theory.report[flaw] : 'The experiment works. If the theory is right, there will be a bump.' };
+    log(s, `Shift report: ${an.report.text}`, flaw ? 'bad' : 'good');
+    emit('change');
   }
   if (s.tools.bdt) an.cut = BEST_CUT;
   if (s.tools.autowin) an.win = bestWindow(an);
@@ -215,7 +313,7 @@ export function claim(s) {
   if (!d || s.t < an.cooldown) return null;
   const { z } = activeStats(s);
   an.cooldown = s.t + 4;
-  const canDiscover = !d.cap?.[STAGES[s.stage].id]; // the HL-LHC alone only gives evidence for HH
+  const canDiscover = !d.wrong && !d.cap?.[STAGES[s.stage].id]; // the HL-LHC alone only gives evidence for HH
   if (z >= DISCOVERY_Z && canDiscover) {
     s.discovered[d.id] = Math.max(s.t, 0.1);
     s.funding += d.reward;
@@ -232,7 +330,7 @@ export function claim(s) {
       s.evidence[d.id] = s.t;
       const bonus = d.reward * 0.25;
       s.funding += bonus;
-      log(s, `Evidence (${z.toFixed(1)}σ) for ${describe(s, d).short}. +${bonus.toFixed(1)} MCHF. The word "discovery" is not allowed yet.`, 'good');
+      log(s, `Evidence (${z.toFixed(1)}σ) for ${describe(s, d).short}. +${bonus.toFixed(1)} MCHF. ${z >= DISCOVERY_Z ? 'The other experiment does not see it, so no discovery.' : 'The word "discovery" is not allowed yet.'}`, 'good');
       emit('evidence', { d, z });
       emit('change');
     } else {
@@ -282,8 +380,9 @@ export function buy(s, key) {
     // A new machine that changes the signal rate means a new dataset.
     for (const d of DISCOVERIES) {
       if (d.boost?.[id] && s.analyses[d.id]) {
-        delete s.analyses[d.id];
-        if (s.active === d.id) startAnalysis(s, d.id);
+        const { design } = s.analyses[d.id];
+        s.analyses[d.id] = emptyAnalysis();
+        if (design) Object.assign(s.analyses[d.id], { design, report: null });
       }
     }
     log(s, `${item.name} is online: ${item.sub}.`, 'good'); emit('stage', STAGES[s.stage]);

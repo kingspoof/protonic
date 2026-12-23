@@ -110,6 +110,20 @@ button.card:hover:not(:disabled) { border-color: var(--cyan); }
 .card:disabled { cursor: default; }
 .need { color: var(--gold) !important; }
 
+.tree { position: relative; }
+.tree svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tree path { fill: none; stroke: var(--line); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.tree path.lit { stroke: #37558a; }
+.branch { position: absolute; top: 6px; left: 0; font-size: 12px; color: var(--muted); } .branch.right { left: auto; right: 0; }
+.node { position: absolute; transform: translate(-50%, -50%); min-width: 54px; height: 34px; padding: 0 8px; border-radius: 17px; border: 1px dashed var(--line); background: var(--panel); color: var(--muted); font-size: 13px; white-space: nowrap; }
+.node:disabled { cursor: default; }
+.node.open, .node.ready, .node.running { border: 1px solid var(--gold); color: var(--gold); }
+.node.done { border: 1px solid var(--cyan); color: var(--text); font: 600 16px Georgia, serif; }
+.node.done.long { font-size: 12.5px; padding: 0 5px; }
+.node.excluded { border: 1px solid var(--red); color: var(--red); }
+.node.active { background: var(--gold); color: #1a1303; font-weight: 650; }
+.node:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--line); }
+
 .sm { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
 .sm div { aspect-ratio: 1; border: 1px dashed var(--line); border-radius: 6px; display: grid; place-content: center; text-align: center; color: var(--muted); font-size: 11px; line-height: 1.25; }
 .sm div.gap { border: 0; }
@@ -148,6 +162,21 @@ dialog.chart-only { width: min(560px, calc(100vw - 32px)); }
 dialog h2:focus { outline: none; }
 .guesses + .meta { margin-top: 12px; }
 .guesses .btn { white-space: normal; padding: 14px; }
+
+dialog.design { width: min(880px, calc(100vw - 32px)); padding-bottom: 0; }
+.design .actions { position: sticky; bottom: 0; margin: 12px 0 0; padding: 12px 0 18px; background: var(--panel); }
+.btn.small { padding: 4px 10px; font-size: 13px; margin-top: 6px; }
+fieldset { border: 0; padding: 0; margin-top: 16px; min-width: 0; }
+legend { font-weight: 600; padding: 0; margin-bottom: 7px; }
+fieldset p { margin: 0 0 8px; font-size: 14.5px; } fieldset .hint { color: var(--gold); } fieldset .need { color: var(--red) !important; } fieldset .meta { margin: 7px 0 0; font-size: 13px; }
+.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .picks.three { grid-template-columns: repeat(3, 1fr); }
+.pick { display: flex; gap: 9px; align-items: baseline; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; cursor: pointer; }
+.pick:hover:not(.off) { border-color: #37558a; }
+.pick:has(:checked) { border-color: var(--cyan); }
+.pick:has(:focus-visible) { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.pick input { accent-color: var(--cyan); } .pick b { font-weight: 600; font-size: 14px; } .pick small { display: block; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.pick em { font-style: normal; color: var(--text); }
+.pick.off { cursor: default; background: none; } .pick.off b { color: var(--muted); }
 
 dialog.reveal { width: min(860px, calc(100vw - 32px)); padding: 0; }
 .stage-light { position: relative; height: 230px; overflow: hidden; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c) 26%, transparent), transparent 62%) var(--bg); }
@@ -202,6 +231,7 @@ dialog.reveal { width: min(860px, calc(100vw - 32px)); padding: 0; }
   .an-controls { grid-template-columns: 1fr; gap: 10px; }
   .stage-light { height: 170px; }
   .hero b { font-size: 76px; } .hero b.long { font-size: 54px; }
+  .picks, .picks.three { grid-template-columns: 1fr; gap: 6px; }
   .told { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px 18px 0; }
   .reveal .actions { padding: 12px 18px 16px; }
   .sm div { font-size: 10px; }

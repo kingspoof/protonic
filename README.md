@@ -27,4 +27,4 @@ Push to GitHub, then Settings → Pages → Deploy from a branch → `main`, fol
 
 ## Physics
 
-Masses and constants are real, rounded from the PDG. Event yields, costs and timings are tuned for fun. Some plots are simplified: the W peak has no Jacobian edge, and di-Higgs is drawn as a cleaner bump than anyone will ever see. Quarks and leptons light up in the chart with the discovery that shows them best in this game, not always the one that found them first.
+Masses and constants are real, rounded from the PDG. Event yields, costs and timings are tuned for fun. Some plots are simplified: the W peak has no Jacobian edge, and di-Higgs is drawn as a cleaner bump than anyone will ever see. Quarks and leptons light up in the chart with the discovery that shows them best in this game, not always the one that found them first. Every designed experiment also uses the accelerator you are at, and the twins turn up decades too early. In reality supersymmetry and extra dimensions are constrained, not disproved. The hint of a wrong theory's bump fades on schedule.

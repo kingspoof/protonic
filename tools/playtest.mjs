@@ -1,21 +1,33 @@
-// Plays the game without a browser to check pacing: node tools/playtest.mjs [runs] [skill] [grant clicks per second]
+// Plays the game without a browser to check pacing: node tools/playtest.mjs [runs] [skill] [grant clicks per second] [belief in wrong theories]
 // skill is how close to optimal the player is (1 = perfect; 0.6 = casual).
 import * as G from '../js/sim.js';
-import { DISCOVERIES, STAGES } from '../js/data.js';
+import { DISCOVERIES, DEAD_ENDS, STAGES } from '../js/data.js';
 
 const runs = Number(process.argv[2] || 5);
 const skill = Number(process.argv[3] || 0.7);
 const mash = Number(process.argv[4] || 0); // grant proposals per second
+const believe = Number(process.argv[5] || 0); // chance of chasing each wrong theory
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 const money = [];
 let current;
 G.bus.addEventListener('discovery', ({ detail: { d } }) => G.guess(current, d.id, Math.random() < skill ? 0 : 1));
 
+// A theory with the layers it needs built: buy it, design an experiment, and fix the design if the shift crew complains.
+function design(s, d) {
+  const best = { beam: d.theory.good.beam, look: d.theory.good.look, layers: Object.keys(d.needs) };
+  if (Math.random() < skill) return best;
+  const slip = Math.floor(Math.random() * 3);
+  if (slip === 0) return { ...best, beam: (best.beam + 1) % 3 };
+  if (slip === 1) return { ...best, look: d.theory.looks.filter((l) => l !== best.look)[Math.floor(Math.random() * 2)] };
+  return { ...best, layers: best.layers.slice(1) };
+}
+
+let redesigns = 0;
 function play(verbose) {
   const s = current = G.newState();
   let think = 0, red = 0, standby = 0, crises = 0;
-  const seen = {};
+  const seen = {}, chase = DEAD_ENDS.filter(() => Math.random() < believe);
   while (!s.won && s.t < 7200) {
     const before = s.crisis;
     G.tick(s, 0.25);
@@ -32,8 +44,21 @@ function play(verbose) {
     think = 1.5 / skill;
 
     const todo = DISCOVERIES.filter((d) => !s.discovered[d.id]);
+    const ideas = [...chase.filter((d) => !s.excluded[d.id]), ...todo];
+    const report = s.analyses[s.active]?.report;
+    if (report?.flaw && G.runExperiment(s, s.active, design(s, G.DISC[s.active]))) {
+      redesigns++;
+      think = 8 / skill;
+      continue;
+    }
+    if (s.active && DEAD_ENDS.includes(G.DISC[s.active]) && G.exclude(s) === 'excluded') { think = 8 / skill; continue; }
+    if (!s.active) {
+      const idea = ideas.find((d) => d.theory && G.fundTheory(s, d.id));
+      const test = idea || ideas.find((d) => s.theories[d.id] && !s.discovered[d.id] && !s.excluded[d.id] && Object.keys(d.needs).every((id) => s.parts[id] >= d.needs[id]) && G.runExperiment(s, d.id, design(s, d)));
+      if (test) { think = 10 / skill; continue; }
+    }
     if (!s.active || G.isCapped(s, G.DISC[s.active])) {
-      const next = todo.find((d) => !G.missingFor(s, d).length && !G.isCapped(s, d));
+      const next = todo.find((d) => !d.theory && !G.missingFor(s, d).length && !G.isCapped(s, d));
       if (next && next.id !== s.active) {
         G.startAnalysis(s, next.id);
         think = 5 / skill; // reading the card
@@ -61,7 +86,7 @@ function play(verbose) {
       G.buy(s, choice.key);
       if (choice.key.startsWith('stage') && verbose) console.log(`${fmt(s.t)}  ---- ${STAGES[s.stage].name}`);
     }
-    for (const id of Object.keys(s.discovered)) {
+    for (const id of Object.keys({ ...s.discovered, ...s.excluded })) {
       if (!seen[id]) { seen[id] = 1; if (verbose) console.log(`${fmt(s.t)}  ${id.padEnd(8)} fund=${s.funding.toFixed(0)}`); }
     }
   }
@@ -71,6 +96,6 @@ function play(verbose) {
 }
 
 const times = Array.from({ length: runs }, (_, i) => play(i === 0)).sort((a, b) => a - b);
-console.log(`skill ${skill}: ${times.filter(Number.isFinite).length}/${runs} finished, median ${fmt(times[Math.floor(runs / 2)])}, range ${fmt(times[0])}-${fmt(times[runs - 1])}`);
+console.log(`skill ${skill}: ${times.filter(Number.isFinite).length}/${runs} finished, median ${fmt(times[Math.floor(runs / 2)])}, range ${fmt(times[0])}-${fmt(times[runs - 1])}, ${(redesigns / runs).toFixed(1)} redesigns per run`);
 const mean = (key) => money.reduce((sum, m) => sum + m[key], 0) / runs;
 console.log(`per run: ${mean('red').toFixed(0)} s losing money, ${mean('crises').toFixed(1)} times out of money, ${mean('standby').toFixed(0)} s on standby`);

@@ -1,4 +1,4 @@
-import { STAGES, PARTS, TOOLS, DISCOVERIES, PARTICLES, COMPOSITES, CONSTANTS, COUNCIL, BUDGET, INCIDENTS } from './data.js';
+import { STAGES, PARTS, TOOLS, DISCOVERIES, DEAD_ENDS, TREE, BEAMS, LOOKS, PARTICLES, COMPOSITES, CONSTANTS, COUNCIL, BUDGET, INCIDENTS } from './data.js';
 import * as G from './sim.js';
 import { drawDetector, makeEvent, finalEvent } from './detector.js';
 import { drawPlot, binAt } from './plot.js';
@@ -53,12 +53,44 @@ if (speed !== 1) window.protonic = { s, G };
 let tab = 'research';
 let lastHtml = '';
 
+// Is there something about this discovery the player could start on now?
+const actionable = (d) => !s.discovered[d.id] && (d.theory ? G.theoryState(s, d) !== 'closed' : !G.missingFor(s, d).length);
+
+const EVERYTHING = [...DISCOVERIES, ...DEAD_ENDS];
+const ROW = 52;
+function treeView() {
+  const pos = (id) => [12 + TREE[id].x * 76, TREE[id].row * ROW + 20];
+  const lines = Object.entries(TREE).flatMap(([id, n]) => n.from.map((from) => {
+    const [x1, y1] = pos(from), [x2, y2] = pos(id);
+    return `<path class="${s.discovered[from] || s.excluded[from] ? 'lit' : ''}" d="M${x1} ${y1}C${x1} ${y1 + ROW / 2} ${x2} ${y2 - ROW / 2} ${x2} ${y2}"/>`;
+  })).join('');
+  const nodes = EVERYTHING.map((d) => {
+    const [x, y] = pos(d.id), state = d.theory ? G.theoryState(s, d) : s.discovered[d.id] ? 'done' : actionable(d) ? 'ready' : 'closed';
+    const label = state === 'excluded' ? '✕' : state === 'done' ? (d.hero?.sym || 'HH') : d.id === 'hh' ? 'HH' : state === 'closed' ? '?' : state === 'open' ? 'idea' : state === 'running' ? 'run' : 'test';
+    const name = state === 'closed' ? 'Not thought of yet' : G.describe(s, d).name;
+    return `<button class="node ${state} ${label.length > 3 && state === 'done' ? 'long' : ''} ${s.active === d.id ? 'active' : ''}" style="left:${x}%;top:${y}px" data-node="${d.id}" title="${name}" aria-label="${name}" ${state === 'closed' ? 'disabled' : ''}>${label}</button>`;
+  }).join('');
+  return `<div class="tree" style="height:${7 * ROW + 40}px"><svg viewBox="0 0 100 ${7 * ROW + 40}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>
+    <span class="branch">Matter</span><span class="branch right">Forces</span>${nodes}</div>`;
+}
+
+function theoryCard(d) {
+  const state = G.theoryState(s, d), on = s.active === d.id, missing = G.missingFor(s, d).filter((m) => m !== 'a theory');
+  const [tag, note] = {
+    open: [money(d.theory.cost), 'A theorist has an idea. Hear them out.'],
+    ready: ['design', missing.length ? `The hints are in. To test them you need: ${missing.join(', ')}.` : 'The hints are in. Design an experiment to test them.'],
+    running: [on ? 'running' : 'paused', s.analyses[d.id]?.report?.flaw ? 'The shift crew has doubts about your design.' : 'Taking data.'],
+  }[state];
+  return `<button class="card ${on ? 'active' : 'can'}" data-node="${d.id}"><div class="row"><b>${d.code}</b><span>${tag}</span></div><p>${note}</p></button>`;
+}
+
 function researchTab() {
-  const cards = { ready: '', locked: '', done: '' };
+  const cards = { theory: '', ready: '', locked: '' };
   let lockedShown = 0;
-  for (const d of DISCOVERIES) {
-    if (s.discovered[d.id]) {
-      cards.done = `<div class="card locked"><div class="row"><b>${d.channel}</b><span>${clock(s.discovered[d.id])}</span></div></div>` + cards.done;
+  for (const d of EVERYTHING) {
+    if (s.discovered[d.id] || s.excluded[d.id]) continue;
+    if (d.theory) {
+      if (G.theoryState(s, d) !== 'closed') cards.theory += theoryCard(d);
       continue;
     }
     const missing = G.missingFor(s, d), about = G.describe(s, d);
@@ -66,21 +98,23 @@ function researchTab() {
       const on = s.active === d.id;
       const note = s.evidence[d.id] ? 'Evidence published. Needs 5σ.' : about.title;
       cards.ready += `<button class="card ${on ? 'active' : 'can'}" data-start="${d.id}"><div class="row"><b>${about.name}</b><span>${on ? 'running' : 'start'}</span></div><p>${note}</p></button>`;
-    } else if (lockedShown++ < 3) {
+    } else if (TREE[d.id].from.every((id) => s.discovered[id]) && lockedShown++ < 3) {
       cards.locked += `<div class="card locked"><div class="row"><b>${about.name}</b><span>${about.secret ? '?' : d.channel}</span></div><p class="need">Needs ${missing.join(', ')}</p></div>`;
     }
   }
-  return (cards.ready ? `<h3>Ready to run</h3>${cards.ready}` : '')
+  return (cards.theory ? `<h3>Theories to test</h3>${cards.theory}` : '')
+    + (cards.ready ? `<h3>Ready to run</h3>${cards.ready}` : '')
     + (cards.locked ? `<h3>Coming up</h3>${cards.locked}` : '')
-    + (cards.done ? `<h3>Published</h3>${cards.done}` : '');
+    + `<h3>Theory tree</h3>${treeView()}`;
 }
 
 function buildTab(items) {
-  const next = DISCOVERIES.find((d) => !s.discovered[d.id] && G.missingFor(s, d).length);
+  // The parts a theory needs are the puzzle, so only its machine is pointed out.
+  const next = DISCOVERIES.find((d) => !s.discovered[d.id] && (d.theory ? s.stage < STAGES.findIndex((x) => x.id === d.stage) : G.missingFor(s, d).length));
   const wanted = (key) => {
     if (!next) return false;
     const [type, id] = key.split(':');
-    return type === 'stage' ? s.stage < STAGES.findIndex((x) => x.id === next.stage) : type === 'part' && next.needs[id] > s.parts[id];
+    return type === 'stage' ? s.stage < STAGES.findIndex((x) => x.id === next.stage) : type === 'part' && !next.theory && next.needs[id] > s.parts[id];
   };
   const groups = [['accelerator', 'Accelerator'], ['detector', 'Detector'], ['people', 'People and software']];
   return groups.map(([kind, title]) => {
@@ -127,7 +161,7 @@ function renderSidebar() {
   const html = tab === 'research' ? researchTab() : tab === 'build' ? buildTab(items) : tab === 'codex' ? codexTab() : logTab();
   if (html !== lastHtml) { $('tab').innerHTML = html; lastHtml = html; }
   const canBuild = items.some((i) => i.affordable && !i.missing.length && i.key.includes(':'));
-  const canStart = !s.active && DISCOVERIES.some((d) => !s.discovered[d.id] && !G.missingFor(s, d).length);
+  const canStart = !s.active && DISCOVERIES.some(actionable);
   document.querySelectorAll('nav button').forEach((b) => {
     b.setAttribute('aria-selected', b.dataset.tab === tab);
     b.classList.toggle('new', b.dataset.tab !== tab && ((b.dataset.tab === 'build' && canBuild) || (b.dataset.tab === 'research' && canStart)));
@@ -145,7 +179,8 @@ document.querySelector('nav').addEventListener('click', (e) => e.target.dataset.
 $('tab').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.start) G.startAnalysis(s, b.dataset.start);
+  if (b.dataset.node) openNode(G.DISC[b.dataset.node]);
+  else if (b.dataset.start) G.startAnalysis(s, b.dataset.start);
   else if (b.dataset.buy) G.buy(s, b.dataset.buy);
   else if (b.id === 'reset') {
     if (b.dataset.sure) return restart();
@@ -247,7 +282,8 @@ $('claim').addEventListener('click', () => { G.claim(s); render(); });
 
 function emptyText() {
   if (s.won) return 'The Standard Model is complete. There is nothing left to do except everything we do not understand.';
-  if (DISCOVERIES.some((d) => !s.discovered[d.id] && !G.missingFor(s, d).length)) return 'The beam is on and nobody is looking. Pick an analysis under Research.';
+  if (DISCOVERIES.some((d) => d.theory && actionable(d))) return 'The beam is on and nobody has a plan. Pick a theory under Research and design an experiment for it.';
+  if (DISCOVERIES.some(actionable)) return 'The beam is on and nobody is looking. Pick an analysis under Research.';
   const next = DISCOVERIES.find((d) => !s.discovered[d.id]);
   return `Next up: ${G.describe(s, next).name}. You need ${G.missingFor(s, next).join(' and ')}. See Build.`;
 }
@@ -262,7 +298,12 @@ function renderAnalysis() {
   $('an-name').textContent = `${G.describe(s, d).name}: ${G.describe(s, d).what}`;
   $('an-hint').textContent = capped
     ? (s.evidence[d.id] ? 'The HL-LHC has given all it has. For 5σ you need a bigger machine. A much bigger machine.' : 'The full HL-LHC dataset is in. Find the best window and publish your evidence.')
+    : an.report ? `${an.report.flaw ? 'Shift report: ' : ''}${an.report.text}`
+    : an.design ? 'Taking data. The shift crew will tell you soon if the design makes sense.'
     : d.hint || (s.tools.autowin ? 'The macro is looking for the bump.' : 'Drag across the plot to set the signal window.');
+  $('an-hint').classList.toggle('need', !!an.report?.flaw);
+  $('redesign').hidden = !an.design;
+  $('exclude').hidden = !G.canExclude(s) || (z >= 5 && !d.wrong);
   $('an-p').textContent = capped ? 'Dataset complete' : `Dataset ${Math.round(an.p * 100)}%`;
   $('an-bar').style.width = `${Math.min(100, an.p * 100)}%`;
   plot.classList.toggle('auto', !!s.tools.autowin);
@@ -275,11 +316,11 @@ function renderAnalysis() {
   bar.style.width = `${Math.max(0, Math.min(100, (z / 7) * 100))}%`;
   bar.style.background = z >= 5 ? 'var(--green)' : z >= 3 ? 'var(--gold)' : 'var(--muted)';
   const claim = $('claim');
-  const found = z >= 5 && !hasCap;
+  const found = z >= 5 && !hasCap && !(d.wrong && s.evidence[d.id]);
   claim.textContent = found ? 'Claim discovery' : z >= 3 ? (s.evidence[d.id] ? 'Evidence published' : 'Publish evidence') : 'Claim it anyway';
   claim.className = `btn primary ${found ? '' : z >= 3 ? 'evidence' : 'risky'}`;
   claim.disabled = s.t < an.cooldown || (!found && z >= 3 && !!s.evidence[d.id]);
-  drawPlot(plot, d, an, `√s = ${STAGES[s.stage].energy}`);
+  drawPlot(plot, d, an, an.design ? beamsFor(d)[an.design.beam].name : `√s = ${STAGES[s.stage].energy}`);
 }
 
 // ---------- header ----------
@@ -319,7 +360,9 @@ function openModal(html, cls = '') {
 modal.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.guess) reveal(...pending, G.guess(s, pending[0].id, Number(b.dataset.guess)));
+  if (b.dataset.fund) { if (G.fundTheory(s, b.dataset.fund)) openNode(G.DISC[b.dataset.fund]); }
+  else if (b.dataset.run) { if (G.runExperiment(s, b.dataset.run, drafts[b.dataset.run])) modal.close(); }
+  else if (b.dataset.guess) reveal(...pending, G.guess(s, pending[0].id, Number(b.dataset.guess)));
   else if (b.dataset.do === 'restart') restart();
   else if (b.dataset.do === 'copy') {
     navigator.clipboard?.writeText(`I was a proton and I made HH → bbττ in ${clock(s.t)}, with ${s.retractions} retraction${s.retractions === 1 ? '' : 's'} and ${money(s.spent)} of public money. ${location.origin}${location.pathname}`)
@@ -327,6 +370,72 @@ modal.addEventListener('click', (e) => {
   } else modal.close();
 });
 
+// ---------- theories and experiments ----------
+const beamsFor = (d) => BEAMS[d.boost?.[STAGES[s.stage].id] ? STAGES[s.stage].id : d.stage];
+const drafts = {}; // half-finished designs, kept while the dialog is closed
+$('exclude').addEventListener('click', () => G.exclude(s));
+$('redesign').addEventListener('click', () => designDialog(G.DISC[s.active]));
+
+function openNode(d) {
+  const state = d.theory ? G.theoryState(s, d) : s.discovered[d.id] ? 'done' : 'ready';
+  if (state === 'excluded') { showExcluded(d); return; }
+  if (state === 'done') {
+    openModal(`<h2>${d.name}</h2><p class="meta">${d.title}, published at ${clock(s.discovered[d.id])}. In the real world: ${d.year}.</p><p>${d.text}</p>
+      <div class="actions"><button class="btn primary" autofocus>Back to work</button></div>`);
+  } else if (!d.theory) G.startAnalysis(s, d.id);
+  else if (state === 'open') {
+    const short = s.funding < d.theory.cost;
+    openModal(`<h2>${d.code}</h2><p>${d.theory.pitch}</p>
+      <p class="meta">Pay for the calculation and you get three hints. Then you design an experiment that can see it. Theories can be wrong. They do not come with a refund.</p>
+      <div class="actions"><button class="btn primary" data-fund="${d.id}" ${short ? 'disabled' : 'autofocus'}>${short ? 'Needs' : 'Fund the theory,'} ${money(d.theory.cost)}</button><button class="btn">Not now</button></div>`);
+  } else if (state === 'running' && s.active !== d.id) G.startAnalysis(s, d.id);
+  else designDialog(d);
+}
+
+function showExcluded(d, fresh) {
+  const next = fresh ? theoriesAfter(d.id) : [];
+  openModal(`<h2>${d.name}</h2><p class="meta">“${d.code}” is ruled out${fresh ? `. +${money(d.reward)} for the paper nobody wanted to write` : ''}.</p><p>${d.text}</p>
+    ${next.length ? `<p class="meta">Updated theory: ${next.join(', ')}. You do not have to.</p>` : ''}
+    <div class="actions"><button class="btn primary" autofocus>${next.length ? 'I see' : 'Back to work'}</button></div>`);
+}
+G.bus.addEventListener('excluded', ({ detail: { d } }) => { showExcluded(d, true); save(); });
+G.bus.addEventListener('refused', ({ detail: { reason } }) => openModal(`<h2>The referees disagree</h2>
+  <p>${reason === 'design' ? 'You cannot rule out a theory with an experiment that could not have seen it. Change the experiment first.' : 'They think there is a bump in your plot. Move the window, adjust the cut, or take more data.'}</p>
+  <div class="actions"><button class="btn primary" autofocus>Fine</button></div>`));
+
+function designDialog(d) {
+  const old = s.analyses[d.id]?.design;
+  const draft = drafts[d.id] ||= old ? { ...old, layers: [...old.layers] } : { beam: null, look: null, layers: [] };
+  const missing = G.missingFor(s, d);
+  const pick = (type, name, value, on, title, note, off) => `<label class="pick ${off ? 'off' : ''}"><input type="${type}" name="${name}" value="${value}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${title}</b>${note ? `<small>${note}</small>` : ''}</span></label>`;
+  const layers = PARTS.filter((p) => p.id !== 'scint' && (s.parts[p.id] || !p.reqs[0].some((id) => !s.discovered[id])));
+  const flaw = s.analyses[d.id]?.report?.flaw;
+  const wrong = flaw && (flaw === 'look' || flaw === 'beam' ? flaw : 'layers');
+  const head = (part, title) => `<legend>${title}</legend><p class="hint">${d.theory.predicts[part]}</p>${wrong === part ? `<p class="need">Change this. ${s.analyses[d.id].report.text}</p>` : ''}`;
+  openModal(`<h2 tabindex="-1" autofocus>${d.code}</h2><p class="meta">Smash protons together, read out the detector, and pick what to search the data for. The yellow lines are what the theory predicts.</p>
+    <fieldset>${head('beam', d.stage === 'ps' || d.stage === 'sps' ? '1. How hard to hit' : '1. How many collisions at once')}<div class="picks three">${beamsFor(d).map((b, i) => pick('radio', 'beam', i, draft.beam === i, b.name, b.desc)).join('')}</div></fieldset>
+    <fieldset>${head('layers', '2. Which layers to read out')}<div class="picks three">${layers.map((p) => pick('checkbox', 'layers', p.id, draft.layers.includes(p.id), G.partName(s, p), `${p.sees} ${s.parts[p.id] ? (p.costs.length > 1 ? `<em>Level ${s.parts[p.id]}.</em>` : '') : `<em>Not built yet: ${money(p.costs[0])} under Build.</em>`}`, !s.parts[p.id])).join('')}</div><p class="meta" id="readout"></p></fieldset>
+    <fieldset>${head('look', '3. What to look for')}<div class="picks three">${d.theory.looks.map((id) => LOOKS.find((l) => l.id === id)).map((l) => pick('radio', 'look', l.id, draft.look === l.id, l.name, l.desc)).join('')}</div></fieldset>
+    <div class="actions"><button class="btn primary" id="run" data-run="${d.id}"></button><button class="btn">${old ? 'Keep the old design' : 'Not now'}</button></div>`, 'design');
+  modal.querySelector('fieldset .need')?.parentElement.scrollIntoView({ block: 'nearest' }); // on a phone it is below the fold
+  const cost = G.setupCost(s, d);
+  const refresh = () => {
+    const speedNow = Math.round(G.readoutSpeed(draft.layers) * 100);
+    $('readout').textContent = draft.layers.length ? `Running at ${speedNow}% speed. Every extra layer slows it down, so read out only what you need.` : 'Choose at least one.';
+    const problem = missing.length ? `Needs ${missing.join(', ')}` : draft.beam === null ? 'Choose a beam' : !draft.layers.length ? 'Choose a layer' : !draft.look ? 'Choose what to look for' : s.funding < cost ? `Needs ${money(cost)}` : '';
+    $('run').disabled = !!problem;
+    $('run').textContent = problem || `${old ? 'Start again with this' : 'Run it'}, ${cost ? money(cost) : 'free'}`;
+  };
+  modal.onchange = ({ target }) => {
+    if (target.name === 'beam') draft.beam = Number(target.value);
+    else if (target.name === 'look') draft.look = target.value;
+    else if (target.name === 'layers') draft.layers = [...modal.querySelectorAll('[name=layers]:checked')].map((i) => i.value);
+    refresh();
+  };
+  refresh();
+}
+
+const theoriesAfter = (id) => EVERYTHING.filter((d) => d.theory && TREE[d.id].from.includes(id)).map((d) => `“${d.code}”`);
 const unlockedBy = (id) => [
   ...STAGES.filter((x) => x.req?.includes(id)).map((x) => x.name),
   ...PARTS.flatMap((p) => p.reqs.flatMap((r, i) => (r.includes(id) ? [G.partName(s, p) + (i ? ` Lv ${i + 1}` : '')] : []))),
@@ -351,7 +460,7 @@ function askGuess(d, z) {
 
 function reveal(d, z, right) {
   pending = null;
-  const unlocks = unlockedBy(d.id), chips = foundChips(d, false), { hero } = d;
+  const unlocks = unlockedBy(d.id), ideas = theoriesAfter(d.id), chips = foundChips(d, false), { hero } = d;
   const verdict = right ? `You called it. +${money(d.reward * G.GUESS_BONUS)}` : right === false ? 'Not quite. The press release says you knew all along.' : '';
   openModal(`<div class="stage-light ${hero.group}"><canvas id="burst" aria-hidden="true"></canvas>
       <i class="ring"></i><i class="ring late"></i><span class="unknown-sym" aria-hidden="true">?</span>
@@ -360,6 +469,7 @@ function reveal(d, z, right) {
       ${verdict ? `<p class="verdict ${right ? 'good' : ''}">${verdict}</p>` : ''}
       <h2>${d.name}</h2><p class="meta">${d.title}, ${z.toFixed(1)}σ. In the real world: ${d.year}.</p><p>${d.text}</p>
       ${chips ? `<div class="found">${chips}</div>` : ''}
+      ${ideas.length ? `<p class="meta">New ${ideas.length > 1 ? 'theories' : 'theory'} to test: ${ideas.join(', ')}.</p>` : ''}
       ${unlocks.length ? `<p class="meta">The Council will now consider: ${unlocks.join(', ')}.</p>` : ''}
     </div><div class="chart">${smChart([...d.particles, ...(d.composites || [])])}</div></div>
     <div class="actions"><button class="btn primary" autofocus>Publish, +${money(d.reward)}</button></div>`, 'reveal');
@@ -389,8 +499,8 @@ $('open-sm').addEventListener('click', () => openModal(`<h2>The Standard Model, 
   <div class="actions"><button class="btn primary" autofocus>Back to work</button></div>`, 'chart-only'));
 modal.addEventListener('close', () => {
   pending = null;
-  if (modal.className === 'chart-only') return;
-  const ready = DISCOVERIES.some((d) => !s.discovered[d.id] && !G.missingFor(s, d).length);
+  if (modal.className !== 'reveal' && modal.className !== 'win') { render(); return; }
+  const ready = DISCOVERIES.some(actionable);
   if (!s.active) showTab(ready || s.won ? 'research' : 'build');
   render();
 });
@@ -432,7 +542,9 @@ function frame(ms) {
   if (now > nextEvent && !modal.open) {
     const rate = (s.crisis ? 0.5 : 1.6 + s.stage * 0.5) * (calm ? 0.3 : 1);
     nextEvent = now + 1 / rate;
-    events.push(makeEvent(s.stage, s.active, now));
+    // A design that cannot see its signal does not get to show it either.
+    const seen = s.active && G.signalLeft(s, G.DISC[s.active]) > 0.05;
+    events.push(makeEvent(s.stage, seen ? s.active : null, now));
   }
   events = events.filter((e) => now - e.t < e.life);
   drawDetector($('det'), s.stage, s.parts, events, now);

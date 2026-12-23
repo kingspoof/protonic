@@ -11,6 +11,7 @@ const SIGNATURE = {
   proton: ['pi'], quarks: ['e', 'pi'], pion: ['gamma', 'gamma'], kaon: ['pi', 'pi'], charm: ['mu', 'mu'], upsilon: ['mu', 'mu'],
   gluon: ['jet', 'jet', 'jet'], w: ['e', 'met'], z: ['mu', 'mu'], ztt: ['tau', 'tau'], top: ['b', 'b', 'mu', 'jet', 'jet'],
   ckm: ['mu', 'mu', 'pi', 'pi'], higgs: ['gamma', 'gamma'], htt: ['tau', 'tau'], hbb: ['b', 'b', 'mu', 'mu'], hh: ['b', 'b', 'tau', 'tau', 'met'],
+  bump1: ['gamma', 'gamma'], // the wrong theory that looks right for a while
 };
 const rand = (a, b) => a + Math.random() * (b - a);
 
