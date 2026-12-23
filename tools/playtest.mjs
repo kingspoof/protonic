@@ -7,8 +7,11 @@ const runs = Number(process.argv[2] || 5);
 const skill = Number(process.argv[3] || 0.7);
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
+let current;
+G.bus.addEventListener('discovery', ({ detail: { d } }) => G.guess(current, d.id, Math.random() < skill ? 0 : 1));
+
 function play(verbose) {
-  const s = G.newState();
+  const s = current = G.newState();
   let think = 0;
   const seen = {};
   while (!s.won && s.t < 7200) {
