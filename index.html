@@ -15,9 +15,9 @@
     <dl class="stats">
       <div><dt>Funding</dt><dd><b id="st-funds"></b> <span id="st-net"></span></dd></div>
       <div><dt>Collisions</dt><dd><b id="st-coll"></b></dd></div>
-      <div><dt>Standard Model</dt><dd><b id="st-sm"></b></dd></div>
+      <div><dt>Standard Model</dt><dd><button id="open-sm" title="Open the chart"><b id="st-sm"></b></button></dd></div>
     </dl>
-    <button id="grant" class="btn" title="Click for a little money. Always.">Write grant proposal</button>
+    <button id="grant" class="btn" title="Always pays something. Pays less if you keep asking.">Write grant proposal <span id="grant-value"></span></button>
     <ol id="beamline" aria-label="Accelerators"></ol>
   </header>
 
@@ -26,6 +26,7 @@
       <div class="panel" id="detector">
         <canvas id="det" role="img" aria-label="Event display of your detector"></canvas>
         <div class="corner"><b id="det-stage"></b><span id="det-energy"></span></div>
+        <div id="budget" aria-live="polite" hidden></div>
         <div id="alerts" aria-live="polite"></div>
       </div>
 
