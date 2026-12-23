@@ -44,7 +44,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 #detector canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .corner { position: absolute; left: 14px; top: 10px; pointer-events: none; }
 .corner span { display: block; color: var(--muted); font: 13px var(--mono); }
-#budget { position: absolute; left: 14px; top: 62px; width: 215px; pointer-events: none; font-size: 14px; background: rgb(12 17 30 / 0.82); border-radius: 6px; }
+#budget { position: absolute; left: 10px; bottom: 10px; width: 225px; padding: 8px 10px; pointer-events: none; font-size: 14px; background: rgb(12 17 30 / 0.92); border-radius: 8px; }
 #budget p { color: var(--muted); font-size: 13px; }
 #budget p.bad { color: var(--red); }
 #budget .timer i { background: var(--red); }
