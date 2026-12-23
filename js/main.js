@@ -1,4 +1,4 @@
-import { STAGES, PARTS, TOOLS, DISCOVERIES, PARTICLES, CONSTANTS, COUNCIL, INCIDENTS } from './data.js';
+import { STAGES, PARTS, TOOLS, DISCOVERIES, PARTICLES, CONSTANTS, COUNCIL, BUDGET, INCIDENTS } from './data.js';
 import * as G from './sim.js';
 import { drawDetector, makeEvent, finalEvent } from './detector.js';
 import { drawPlot, binAt } from './plot.js';
@@ -24,7 +24,9 @@ function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE));
     if (saved?.state?.v !== 1) return null;
-    const s = { ...G.newState(), ...saved.state };
+    const fresh = G.newState();
+    const s = { ...fresh, ...saved.state, next: { ...fresh.next, ...saved.state.next } };
+    s.next.budget = Math.max(s.next.budget, s.t + 20); // saves from before budget trouble existed
     // While you were away, only the paperwork continued. Five minutes of it at most.
     const away = Math.min(300, Math.max(0, (Date.now() - saved.at) / 1000));
     s.funding += Math.max(0, G.rates(s).net) * away;
@@ -144,19 +146,48 @@ $('tab').addEventListener('click', (e) => {
 });
 
 // ---------- alerts ----------
+let budgetKey = '';
+function renderBudget() {
+  const key = s.budget ? `${s.budget.i}/${s.budget.until}` : '';
+  const b = s.budget && BUDGET[s.budget.i];
+  if (key !== budgetKey) {
+    budgetKey = key;
+    const effect = !b ? '' : b.levy ? `Takes ${b.levy * 100}% of your funds. Spend them first.` : b.power ? `Running costs ×${b.power}` : `Grant −${Math.round((1 - b.grant) * 100)}%`;
+    $('budget').innerHTML = b ? `<b>${b.t}</b><p>${b.d}</p><p class="bad">${effect}</p><div class="timer"><i id="t-budget"></i></div>` : '';
+    $('budget').hidden = !b;
+  }
+  if (b) $('t-budget').style.width = `${((s.budget.until - s.t) / b.secs) * 100}%`;
+}
+
+// What the last decision did to the money. Stays up for a few seconds, or until clicked.
+let outcome = null;
+const OUTCOME_MS = 7000;
+G.bus.addEventListener('outcome', ({ detail }) => { outcome = { ...detail, until: performance.now() + OUTCOME_MS }; });
+
+const stake = (v) => money(v).replace(' MCHF', 'M').replace(' BCHF', 'B');
+
 let alertKey = '';
 function renderAlerts() {
-  const key = `${s.council?.q ?? ''}/${s.council?.until ?? ''}/${s.incident?.i ?? ''}/${s.incident?.until ?? ''}`;
+  if (outcome && performance.now() > outcome.until) outcome = null;
+  const key = `${outcome?.until ?? ''}/${s.council?.q ?? ''}/${s.council?.until ?? ''}/${s.incident?.i ?? ''}/${s.incident?.until ?? ''}`;
   if (key !== alertKey) {
     alertKey = key;
     let html = '';
+    if (outcome) {
+      const good = outcome.amount >= 0;
+      html += `<button class="alert outcome ${good ? 'won' : 'danger'}" data-dismiss title="Dismiss"><b class="amount ${good ? 'good' : 'bad'}">${good ? '+' : '−'}${money(Math.abs(outcome.amount))}</b><b>${outcome.title}</b><p>${outcome.text}</p></button>`;
+    }
     if (s.incident) {
       const i = INCIDENTS[s.incident.i];
-      html += `<div class="alert danger"><b>${i.t}</b><p>${i.d}</p><button class="btn" data-incident>${i.b}</button><div class="timer"><i id="t-incident"></i></div></div>`;
+      html += `<div class="alert danger"><b>${i.t}</b><p>${i.d}</p><button class="btn" data-incident>${i.b}<span>+${stake(STAGES[s.stage].grant * 8)}</span></button><p class="else">Ignore it and the beam runs at 40% for 15 s.</p><div class="timer"><i id="t-incident"></i></div></div>`;
     }
     if (s.council) {
       const c = COUNCIL[s.council.q];
-      html += `<div class="alert"><b>Council meeting</b><p>${c.q}</p>${c.options.map((o, i) => `<button class="btn" data-council="${i}">${o.t}<span>${o.p === 1 ? 'safe' : `${Math.round(o.p * 100)}%`} +${money(STAGES[s.stage].grant * o.secs).replace(' MCHF', 'M').replace(' BCHF', 'B')}</span></button>`).join('')}<div class="timer"><i id="t-council"></i></div></div>`;
+      const odds = (o) => {
+        const { win, lose } = G.councilStakes(s, o), p = Math.round(o.p * 100);
+        return o.p === 1 ? `<i class="good">+${stake(win)}</i> for sure` : `<i class="good">+${stake(win)}</i> ${p}%<br><i class="bad">−${stake(lose)}</i> ${100 - p}%`;
+      };
+      html += `<div class="alert"><b>Council meeting</b><p>${c.q}</p>${c.options.map((o, i) => `<button class="btn" data-council="${i}">${o.t}<span>${odds(o)}</span></button>`).join('')}<div class="timer"><i id="t-council"></i></div></div>`;
     }
     $('alerts').innerHTML = html;
   }
@@ -166,7 +197,8 @@ function renderAlerts() {
 $('alerts').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if ('incident' in b.dataset) G.resolveIncident(s);
+  if ('dismiss' in b.dataset) outcome = null;
+  else if ('incident' in b.dataset) G.resolveIncident(s);
   else G.answerCouncil(s, Number(b.dataset.council));
   render();
 });
@@ -245,10 +277,11 @@ function renderHeader() {
   $('st-funds').textContent = money(s.funding);
   $('st-net').textContent = `${r.net >= 0 ? '+' : '−'}${Math.abs(r.net).toFixed(2)}/s`;
   $('st-net').className = r.net >= 0 ? 'good' : 'bad';
+  $('grant-value').textContent = `+${G.grantValue(s).toFixed(2)}`;
   $('st-coll').textContent = big(s.collisions);
   $('st-sm').textContent = `${known('particles').size + known('constants').size}/${PARTICLES.filter(Boolean).length + CONSTANTS.length}`;
   $('det-stage').textContent = STAGES[s.stage].name;
-  $('det-energy').textContent = s.crisis ? 'standby: no money' : s.t < s.slowUntil ? 'recovering' : STAGES[s.stage].energy;
+  $('det-energy').textContent = s.crisis ? `standby until ${money(G.restartCost(s))}` : s.t < s.slowUntil ? 'recovering' : STAGES[s.stage].energy;
 }
 function renderBeamline() {
   $('beamline').innerHTML = STAGES.map((st, i) => `<li class="${i < s.stage ? 'on' : i === s.stage ? 'now' : ''}">${st.short}</li>`).join('');
@@ -257,6 +290,7 @@ function renderBeamline() {
 function render() {
   renderHeader();
   renderSidebar();
+  renderBudget();
   renderAlerts();
   renderAnalysis();
 }
@@ -336,6 +370,7 @@ setInterval(() => {
   if (document.hidden) { // keep idling in a background tab, but do not spring anything on the player
     s.next.incident = Math.max(s.next.incident, s.t + 15);
     s.next.council = Math.max(s.next.council, s.t + 15);
+    s.next.budget = Math.max(s.next.budget, s.t + 15);
   }
   // Reading a card pauses the machine.
   while (dt > 0 && !modal.open) { G.tick(s, Math.min(dt, 0.25)); dt -= 0.25; }

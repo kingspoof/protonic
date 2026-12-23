@@ -1,5 +1,5 @@
 // Pure game logic: no DOM, so tools/playtest.mjs can run it in Node.
-import { STAGES, PARTS, TOOLS, DISCOVERIES, COUNCIL, INCIDENTS, NEWS } from './data.js';
+import { STAGES, PARTS, TOOLS, DISCOVERIES, COUNCIL, BUDGET, INCIDENTS, NEWS } from './data.js';
 
 export const BINS = 40;
 export const DISCOVERY_Z = 5;
@@ -21,8 +21,9 @@ export function newState() {
     intensity: 0, outreach: 0, tools: {},
     discovered: {}, evidence: {}, analyses: {}, active: null,
     retractions: 0, crisis: false, won: false,
-    council: null, incident: null, slowUntil: 0,
-    next: { council: 100, incident: 75, news: 25 },
+    council: null, incident: null, budget: null, slowUntil: 0,
+    patience: 1, // of the grant reviewers
+    next: { council: 100, incident: 75, budget: 150, news: 25 },
     log: [{ t: 0, text: 'You are a proton. You are in a bottle of hydrogen. Someone opens the valve.', kind: 'info' }],
   };
 }
@@ -35,11 +36,15 @@ export function log(s, text, kind = 'info') {
 
 // ---------- rates ----------
 const TRIGGER_MULT = [1, 1.5, 2.2, 3.5];
+const RUN_PER_INTENSITY = 0.2;
+const RESTART_SECS = 10; // seconds of grant needed to leave standby
 
 export function rates(s) {
   const st = STAGES[s.stage];
-  const grant = st.grant * (1 + 0.2 * s.outreach);
-  const run = st.run * (1 + 0.12 * s.intensity); // brighter beams use more electricity
+  const trouble = s.budget ? BUDGET[s.budget.i] : {};
+  const grant = st.grant * (1 + 0.2 * s.outreach) * (trouble.grant ?? 1);
+  // Brighter beams use more electricity. Standby is cheap, so a crisis always ends.
+  const run = st.run * (1 + RUN_PER_INTENSITY * s.intensity) * (trouble.power ?? 1) * (s.crisis ? 0.3 : 1);
   const slow = (s.crisis ? 0.25 : 1) * (s.t < s.slowUntil ? 0.4 : 1);
   return {
     grant, run, net: grant - run,
@@ -266,23 +271,31 @@ export function buy(s, key) {
 }
 
 // ---------- funding and incidents ----------
+// Reviewers tire of you: each proposal pays less until they have had a rest, but never nothing.
+export const grantValue = (s) => STAGES[s.stage].grant * Math.max(0.03, 0.8 * s.patience);
+
 export function writeGrant(s) {
-  s.funding += STAGES[s.stage].grant * 0.35;
+  s.funding += grantValue(s);
+  s.patience *= 0.6;
   emit('grant');
 }
+
+export const councilStakes = (s, o) => ({ win: STAGES[s.stage].grant * o.secs, lose: STAGES[s.stage].grant * o.secs * 0.25 });
 
 export function answerCouncil(s, index) {
   if (!s.council) return;
   const o = COUNCIL[s.council.q].options[index];
   s.council = null;
-  const amount = STAGES[s.stage].grant * o.secs;
+  const { win: amount, lose } = councilStakes(s, o);
   if (Math.random() < o.p) {
     s.funding += amount;
     log(s, `Council: ${o.ok} +${amount.toFixed(1)} MCHF.`, 'good');
+    emit('outcome', { title: o.t, text: o.ok, amount });
   } else {
-    const loss = Math.min(s.funding, amount * 0.25);
+    const loss = Math.min(s.funding, lose);
     s.funding -= loss;
     log(s, `Council: ${o.bad} −${loss.toFixed(1)} MCHF.`, 'bad');
+    emit('outcome', { title: o.t, text: o.bad, amount: -loss });
   }
   emit('change');
 }
@@ -293,8 +306,11 @@ export function resolveIncident(s) {
   s.funding += bonus;
   s.incident = null;
   log(s, `Crisis handled. +${bonus.toFixed(1)} MCHF for the safety report.`, 'good');
+  emit('outcome', { title: 'Crisis handled', text: 'You were paid for the safety report.', amount: bonus });
   emit('change');
 }
+
+export const restartCost = (s) => STAGES[s.stage].grant * RESTART_SECS;
 
 const pick = (list) => Math.floor(Math.random() * list.length);
 
@@ -320,6 +336,24 @@ function schedule(s) {
     s.next.incident = s.t + 80 + Math.random() * 60;
     emit('change');
   }
+  if (s.budget && s.t > s.budget.until) {
+    const { t, levy } = BUDGET[s.budget.i];
+    s.budget = null;
+    if (levy) {
+      const loss = s.funding * levy;
+      s.funding -= loss;
+      log(s, `${t}: −${loss.toFixed(1)} MCHF.`, 'bad');
+      emit('outcome', { title: t, text: 'Time is up.', amount: -loss });
+    } else log(s, `${t}: over, for now.`, 'info');
+    emit('change');
+  }
+  if (s.stage > 0 && s.t > s.next.budget && !s.budget) {
+    const i = pick(BUDGET);
+    s.budget = { i, until: s.t + BUDGET[i].secs };
+    s.next.budget = s.budget.until + 45 + Math.random() * 45;
+    log(s, `${BUDGET[i].t}. ${BUDGET[i].d}`, 'bad');
+    emit('change');
+  }
   if (s.t > s.next.news) {
     s.next.news = s.t + 35 + Math.random() * 30;
     log(s, NEWS[pick(NEWS)], 'news');
@@ -328,16 +362,18 @@ function schedule(s) {
 
 export function tick(s, dt) {
   s.t += dt;
+  s.patience = Math.min(1, s.patience + dt / 30);
   const r = rates(s);
   s.funding += r.net * dt;
   s.collisions += r.lumi * dt * 4e6;
   if (s.active) collect(s, dt, r.lumi);
   // The electricity bill grows with the machine; unpaid, the beam slows down.
-  const crisis = s.funding <= 0 && r.net < 0;
+  const crisis = s.crisis ? s.funding < restartCost(s) : s.funding <= 0 && r.net < 0;
   if (s.funding < 0) s.funding = 0;
   if (crisis !== s.crisis) {
     s.crisis = crisis;
-    if (crisis) log(s, 'Out of money. The beam is on standby power. Write a grant proposal!', 'bad');
+    if (crisis) log(s, `Out of money. The beam is on standby until you have ${restartCost(s).toFixed(1)} MCHF. Write a grant proposal!`, 'bad');
+    else log(s, 'The electricity is back on.', 'good');
     emit('change');
   }
   schedule(s);

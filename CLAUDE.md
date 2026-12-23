@@ -36,7 +36,7 @@ This changes the real save in localStorage. Reset it afterwards with Log → Sta
 
 | File | Role |
 | --- | --- |
-| `js/data.js` | All content: machines, parts, tools, analyses, particles, constants, Council questions, incidents, news. Most changes belong here. |
+| `js/data.js` | All content: machines, parts, tools, analyses, particles, constants, Council questions, budget trouble, incidents, news. Most changes belong here. |
 | `js/sim.js` | All rules. No DOM, because the playtest bot runs it in Node. |
 | `js/detector.js` | Event display canvas. `drawFixedTarget` for Linac and PS, `drawCollider` from the SPS on. Also `fitCanvas`, the HiDPI helper. |
 | `js/plot.js` | Bump-hunt canvas: data with fit on top, data − background below. |
@@ -54,14 +54,14 @@ The sidebar and alerts are rebuilt from HTML strings only when the string change
 - **Bump hunt:** signal and background counts are Poisson-sampled into 40 bins. Significance is (observed − expected background) / √(expected background) inside the window. `snr` is S/√B in the peak at nominal resolution, `secs` is the time to collect the full dataset on the minimum machine without upgrades. A better detector narrows the peak (`resolution()`). The cut trades signal for background, with its optimum near 0.37.
 - **Claiming:** ≥ 5σ is a discovery. 3–5σ pays 25% of the reward, once. Below 3σ is a retraction and costs 15% of funds.
 - **HH is special:** `cap: { hl: 1 }` ends the HL-LHC dataset, and that stage can only ever give evidence. That evidence unlocks the FCC (`reqEvidence`), where `boost` raises the signal and the dataset starts again. `reprocess()` redraws an unlucky capped dataset, because otherwise the player could be stuck below 3σ forever. Do not remove it.
-- **Money** is in MCHF. Running costs grow with beam intensity, so income can go negative. At zero the beam drops to 25% speed. Writing grant proposals always works, so nobody can get permanently stuck.
+- **Money** is in MCHF. Running costs grow with beam intensity, and `BUDGET` events (cuts, price spikes, levies on unspent money) regularly push income negative. At zero the beam goes to standby: 25% speed and 30% running costs, until `restartCost()` is saved up. Cheap standby is what guarantees that nobody gets permanently stuck, so keep it. Grant proposals always pay something, but `patience` makes repeated ones pay less, so that clicking fast is not a strategy.
 
 ## When changing things
 
-- **Costs, times, rewards, gating or `sim.js`:** run `npm run playtest`. Every run must finish. The bot takes about 16 minutes at skill 0.6. It reads instantly, so 25–30 minutes for a person is an estimate, not a measurement. Watch the printed timeline for long gaps.
+- **Costs, times, rewards, gating or `sim.js`:** run `npm run playtest`. Every run must finish. The bot takes about 20 minutes at skill 0.6 and runs out of money about 4 times. `node tools/playtest.mjs 40 0.6 8` also mashes the grant button 8 times a second; that should save only a minute or two. It reads instantly, so 25–30 minutes for a person is an estimate, not a measurement. Watch the printed timeline for long gaps.
 - **New analysis:** add it to `DISCOVERIES`, add its decay to `SIGNATURE` in `detector.js`, and make sure its `particles` and `constants` ids exist.
 - **New detector part:** add it to `PARTS`, and draw it in both `drawCollider` and `drawFixedTarget` if it can be bought before the SPS.
-- **State shape:** old saves are merged over `newState()`, so new top-level fields are safe. A new part is not, because `parts` is replaced as a whole. For that or any other incompatible change, raise `v` in `newState()` and the check in `load()`; old saves are then dropped.
+- **State shape:** old saves are merged over `newState()`, and so is `next`, so new top-level fields and timers are safe. A new part is not, because `parts` is replaced as a whole. For that or any other incompatible change, raise `v` in `newState()` and the check in `load()`; old saves are then dropped.
 - **UI:** look at it at about 1280×800 and at 375 px wide. Below 900 px everything stacks and alerts are pinned to the bottom. Keep keyboard control of the plot (arrow keys, shift to resize) and `prefers-reduced-motion`.
 - If you cannot open a browser in this session, say so rather than claiming the UI was checked.
 

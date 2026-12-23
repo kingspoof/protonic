@@ -1,21 +1,29 @@
-// Plays the game without a browser to check pacing: node tools/playtest.mjs [runs] [skill]
+// Plays the game without a browser to check pacing: node tools/playtest.mjs [runs] [skill] [grant clicks per second]
 // skill is how close to optimal the player is (1 = perfect; 0.6 = casual).
 import * as G from '../js/sim.js';
 import { DISCOVERIES, STAGES } from '../js/data.js';
 
 const runs = Number(process.argv[2] || 5);
 const skill = Number(process.argv[3] || 0.7);
+const mash = Number(process.argv[4] || 0); // grant proposals per second
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+const money = [];
 
 function play(verbose) {
   const s = G.newState();
-  let think = 0;
+  let think = 0, red = 0, standby = 0, crises = 0;
   const seen = {};
   while (!s.won && s.t < 7200) {
+    const before = s.crisis;
     G.tick(s, 0.25);
+    if (G.rates(s).net < 0) red += 0.25;
+    if (s.crisis) standby += 0.25;
+    if (s.crisis && !before) crises++;
+    for (let i = 0; i < mash / 4; i++) G.writeGrant(s);
     if (s.incident && Math.random() < 0.05 * skill) G.resolveIncident(s);
     if (s.council && Math.random() < 0.03) G.answerCouncil(s, Math.random() < 0.6 ? 0 : 1);
-    if (s.crisis && Math.random() < 0.5) G.writeGrant(s);
+    if (s.crisis && Math.random() < 0.25) G.writeGrant(s);
 
     think -= 0.25;
     if (think > 0) continue;
@@ -56,8 +64,11 @@ function play(verbose) {
     }
   }
   if (verbose) console.log(`${fmt(s.t)}  won=${s.won} intensity=${s.intensity} outreach=${s.outreach} missing=${DISCOVERIES.filter((d) => !s.discovered[d.id]).map((d) => d.id)}\n`);
+  money.push({ red, standby, crises });
   return s.won ? s.t : Infinity;
 }
 
 const times = Array.from({ length: runs }, (_, i) => play(i === 0)).sort((a, b) => a - b);
 console.log(`skill ${skill}: ${times.filter(Number.isFinite).length}/${runs} finished, median ${fmt(times[Math.floor(runs / 2)])}, range ${fmt(times[0])}-${fmt(times[runs - 1])}`);
+const mean = (key) => money.reduce((sum, m) => sum + m[key], 0) / runs;
+console.log(`per run: ${mean('red').toFixed(0)} s losing money, ${mean('crises').toFixed(1)} times out of money, ${mean('standby').toFixed(0)} s on standby`);
