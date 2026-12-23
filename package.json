@@ -1,0 +1,9 @@
+{
+  "name": "protonic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8137",
+    "playtest": "node tools/playtest.mjs 9 0.6"
+  }
+}
