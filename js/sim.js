@@ -19,7 +19,7 @@ export function newState() {
     v: 1, t: 0, funding: 0, spent: 0, collisions: 0,
     stage: 0, parts: Object.fromEntries(PARTS.map((p) => [p.id, p.start || 0])),
     intensity: 0, outreach: 0, tools: {},
-    discovered: {}, evidence: {}, analyses: {}, active: null,
+    discovered: {}, evidence: {}, guesses: {}, analyses: {}, active: null,
     retractions: 0, crisis: false, won: false,
     council: null, incident: null, budget: null, slowUntil: 0,
     patience: 1, // of the grant reviewers
@@ -127,12 +127,36 @@ export function bestWindow(an) {
   return best;
 }
 
+// ---------- secrets ----------
+// What the player may be told about an analysis or a part right now.
+export function describe(s, d) {
+  if (d.see && !s.discovered[d.id]) return { name: d.code, short: `“${d.code}”`, what: d.see, title: `Unknown signal: ${d.see}`, secret: true };
+  return { name: d.name, short: d.channel, what: d.channel, title: d.title, secret: false };
+}
+const hidden = (s, p) => p.secret && !s.discovered[p.secret.until];
+export const partName = (s, p) => (hidden(s, p) ? p.secret.name : p.name);
+
+export const GUESS_BONUS = 0.2;
+// One guess per discovery. A right one pays extra, a wrong one costs nothing but pride.
+export function guess(s, id, option) {
+  const d = DISC[id];
+  if (!d?.guess || !s.discovered[id] || id in s.guesses) return null;
+  const right = option === 0;
+  s.guesses[id] = right;
+  if (right) {
+    const bonus = d.reward * GUESS_BONUS;
+    s.funding += bonus;
+    log(s, `You knew what it was before the theorists did. +${bonus.toFixed(1)} MCHF.`, 'good');
+  }
+  return right;
+}
+
 // ---------- analyses ----------
 export function missingFor(s, d) {
   const out = [];
   if (s.stage < stageIndex(d.stage)) out.push(STAGE[d.stage].short);
   for (const [id, level] of Object.entries(d.needs)) {
-    if (s.parts[id] < level) out.push(PART[id].name + (PART[id].costs.length > 1 ? ` Lv ${level}` : ''));
+    if (s.parts[id] < level) out.push(partName(s, PART[id]) + (PART[id].costs.length > 1 ? ` Lv ${level}` : ''));
   }
   return out;
 }
@@ -208,7 +232,7 @@ export function claim(s) {
       s.evidence[d.id] = s.t;
       const bonus = d.reward * 0.25;
       s.funding += bonus;
-      log(s, `Evidence (${z.toFixed(1)}σ) for ${d.channel}. +${bonus.toFixed(1)} MCHF. The word "discovery" is not allowed yet.`, 'good');
+      log(s, `Evidence (${z.toFixed(1)}σ) for ${describe(s, d).short}. +${bonus.toFixed(1)} MCHF. The word "discovery" is not allowed yet.`, 'good');
       emit('evidence', { d, z });
       emit('change');
     } else {
@@ -228,7 +252,7 @@ export function claim(s) {
 export function shopItems(s) {
   const items = [];
   const add = (o) => {
-    const missing = (o.req || []).filter((id) => !s.discovered[id]).map((id) => DISC[id].channel);
+    const missing = (o.req || []).filter((id) => !s.discovered[id]).map((id) => describe(s, DISC[id]).short);
     if (o.reqEvidence && !s.evidence[o.reqEvidence] && !s.discovered[o.reqEvidence]) missing.push(`3σ evidence for ${DISC[o.reqEvidence].channel}`);
     items.push({ ...o, missing, affordable: s.funding >= o.cost });
   };
@@ -238,7 +262,7 @@ export function shopItems(s) {
   for (const p of PARTS) {
     const level = s.parts[p.id];
     if (level >= p.costs.length) continue;
-    add({ key: `part:${p.id}`, kind: 'detector', name: p.name, sub: p.costs.length > 1 ? `Lv ${level + 1}` : '', desc: p.desc[level], cost: p.costs[level], req: p.reqs[level], color: p.color });
+    add({ key: `part:${p.id}`, kind: 'detector', name: partName(s, p), sub: p.costs.length > 1 ? `Lv ${level + 1}` : '', desc: hidden(s, p) ? p.secret.desc : p.desc[level], cost: p.costs[level], req: p.reqs[level], color: p.color });
   }
   for (const t of TOOLS) {
     if (!s.tools[t.id]) add({ key: `tool:${t.id}`, kind: 'people', name: t.name, sub: '', desc: t.desc, cost: t.cost, req: t.req });

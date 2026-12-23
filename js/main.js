@@ -1,7 +1,8 @@
-import { STAGES, PARTS, TOOLS, DISCOVERIES, PARTICLES, CONSTANTS, COUNCIL, BUDGET, INCIDENTS } from './data.js';
+import { STAGES, PARTS, TOOLS, DISCOVERIES, PARTICLES, COMPOSITES, CONSTANTS, COUNCIL, BUDGET, INCIDENTS } from './data.js';
 import * as G from './sim.js';
 import { drawDetector, makeEvent, finalEvent } from './detector.js';
 import { drawPlot, binAt } from './plot.js';
+import { playBurst } from './reveal.js';
 
 const $ = (id) => document.getElementById(id);
 const SAVE = 'protonic-save-v1';
@@ -60,13 +61,13 @@ function researchTab() {
       cards.done = `<div class="card locked"><div class="row"><b>${d.channel}</b><span>${clock(s.discovered[d.id])}</span></div></div>` + cards.done;
       continue;
     }
-    const missing = G.missingFor(s, d);
+    const missing = G.missingFor(s, d), about = G.describe(s, d);
     if (!missing.length) {
       const on = s.active === d.id;
-      const note = s.evidence[d.id] ? 'Evidence published. Needs 5σ.' : d.title;
-      cards.ready += `<button class="card ${on ? 'active' : 'can'}" data-start="${d.id}"><div class="row"><b>${d.name}</b><span>${on ? 'running' : 'start'}</span></div><p>${note}</p></button>`;
+      const note = s.evidence[d.id] ? 'Evidence published. Needs 5σ.' : about.title;
+      cards.ready += `<button class="card ${on ? 'active' : 'can'}" data-start="${d.id}"><div class="row"><b>${about.name}</b><span>${on ? 'running' : 'start'}</span></div><p>${note}</p></button>`;
     } else if (lockedShown++ < 3) {
-      cards.locked += `<div class="card locked"><div class="row"><b>${d.name}</b><span>${d.channel}</span></div><p class="need">Needs ${missing.join(', ')}</p></div>`;
+      cards.locked += `<div class="card locked"><div class="row"><b>${about.name}</b><span>${about.secret ? '?' : d.channel}</span></div><p class="need">Needs ${missing.join(', ')}</p></div>`;
     }
   }
   return (cards.ready ? `<h3>Ready to run</h3>${cards.ready}` : '')
@@ -88,22 +89,32 @@ function buildTab(items) {
     if (!open.length && !locked.length) return '';
     return `<h3>${title}</h3>` + open.map((i) => `<button class="card ${i.affordable ? 'can' : ''}" data-buy="${i.key}" ${i.affordable ? '' : 'disabled'}>
         <div class="row"><b>${i.name}</b><span class="cost">${money(i.cost)}</span></div>
-        <p>${i.sub ? `${i.sub}. ` : ''}${i.desc}</p>${wanted(i.key) ? `<p class="need">Needed for: ${next.name}</p>` : ''}</button>`).join('')
+        <p>${i.sub ? `${i.sub}. ` : ''}${i.desc}</p>${wanted(i.key) ? `<p class="need">Needed for: ${G.describe(s, next).name}</p>` : ''}</button>`).join('')
       + locked.map((i) => `<div class="card locked"><div class="row"><b>${i.name}</b><span>${money(i.cost)}</span></div><p class="need">First publish ${i.missing.join(' and ')}</p></div>`).join('');
   }).join('');
 }
 
-const known = (key) => new Set(DISCOVERIES.filter((d) => s.discovered[d.id]).flatMap((d) => d[key]));
+const known = (key) => new Set(DISCOVERIES.filter((d) => s.discovered[d.id]).flatMap((d) => d[key] || []));
+const css = (group) => (group === 'gauge' ? 'gauge-p' : group);
+
+// The Standard Model as a chart. Slots in `fresh` light up, for the reveal.
+function smChart(fresh = []) {
+  const ps = known('particles'), cs = known('composites');
+  const slot = (p, got, note) => (got
+    ? `<div class="got ${css(p.group || 'composite')} ${fresh.includes(p.id) ? 'fresh' : ''}" title="${note}"><b>${sym(p.sym)}</b>${p.name}${p.mass ? `<br>${p.mass}` : ''}</div>`
+    : '<div role="img" aria-label="undiscovered">?</div>');
+  return `<div class="sm-heads"><span>I</span><span>II</span><span>III</span><span>forces</span><span>mass</span></div>
+    <div class="sm">${PARTICLES.map((p) => (p ? slot(p, ps.has(p.id), `Charge ${p.charge}`) : '<div class="gap"></div>')).join('')}</div>
+    <p class="sm-note">Made of the above</p>
+    <div class="sm made">${COMPOSITES.map((c) => slot(c, cs.has(c.id), `Made of ${c.made}`)).join('')}</div>`;
+}
 
 function codexTab() {
   const ps = known('particles'), cs = known('constants');
-  const grid = PARTICLES.map((p) => {
-    if (!p) return '<div class="gap"></div>';
-    if (!ps.has(p.id)) return '<div aria-label="undiscovered">?</div>';
-    return `<div class="got ${p.group === 'gauge' ? 'gauge-p' : p.group}" title="Charge ${p.charge}"><b>${sym(p.sym)}</b>${p.name}<br>${p.mass}</div>`;
-  }).join('');
-  const rows = CONSTANTS.map((c) => `<tr class="${cs.has(c.id) ? '' : 'unknown'}"><td>${sym(c.sym)}</td><td>${c.name}</td><td>${cs.has(c.id) ? c.value : 'not measured'}</td></tr>`).join('');
-  return `<h3>Particles, ${ps.size} of ${PARTICLES.filter(Boolean).length}</h3><div class="sm">${grid}</div><h3>Constants, ${cs.size} of ${CONSTANTS.length}</h3><table>${rows}</table>`;
+  const rows = CONSTANTS.filter((c) => cs.has(c.id)).map((c) => `<tr><td>${sym(c.sym)}</td><td>${c.name}</td><td>${c.value}</td></tr>`).join('');
+  const left = CONSTANTS.length - cs.size;
+  return `<h3>Particles, ${ps.size} of ${PARTICLES.filter(Boolean).length}</h3>${smChart()}<h3>Constants, ${cs.size} of ${CONSTANTS.length}</h3><table>${rows}</table>
+    ${left ? `<p class="sm-note">${left} more that nature has not told you about.</p>` : ''}`;
 }
 
 function logTab() {
@@ -238,7 +249,7 @@ function emptyText() {
   if (s.won) return 'The Standard Model is complete. There is nothing left to do except everything we do not understand.';
   if (DISCOVERIES.some((d) => !s.discovered[d.id] && !G.missingFor(s, d).length)) return 'The beam is on and nobody is looking. Pick an analysis under Research.';
   const next = DISCOVERIES.find((d) => !s.discovered[d.id]);
-  return `Next up: ${next.name}. You need ${G.missingFor(s, next).join(' and ')}. See Build.`;
+  return `Next up: ${G.describe(s, next).name}. You need ${G.missingFor(s, next).join(' and ')}. See Build.`;
 }
 
 function renderAnalysis() {
@@ -248,7 +259,7 @@ function renderAnalysis() {
   if (!d) { $('an-empty').textContent = emptyText(); return; }
   const capped = G.isCapped(s, d), { z } = G.activeStats(s);
   const hasCap = d.cap?.[STAGES[s.stage].id];
-  $('an-name').textContent = `${d.name}: ${d.channel}`;
+  $('an-name').textContent = `${G.describe(s, d).name}: ${G.describe(s, d).what}`;
   $('an-hint').textContent = capped
     ? (s.evidence[d.id] ? 'The HL-LHC has given all it has. For 5σ you need a bigger machine. A much bigger machine.' : 'The full HL-LHC dataset is in. Find the best window and publish your evidence.')
     : d.hint || (s.tools.autowin ? 'The macro is looking for the bump.' : 'Drag across the plot to set the signal window.');
@@ -308,7 +319,8 @@ function openModal(html, cls = '') {
 modal.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.do === 'restart') restart();
+  if (b.dataset.guess) reveal(...pending, G.guess(s, pending[0].id, Number(b.dataset.guess)));
+  else if (b.dataset.do === 'restart') restart();
   else if (b.dataset.do === 'copy') {
     navigator.clipboard?.writeText(`I was a proton and I made HH → bbττ in ${clock(s.t)}, with ${s.retractions} retraction${s.retractions === 1 ? '' : 's'} and ${money(s.spent)} of public money. ${location.origin}${location.pathname}`)
       .then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Copy failed'; });
@@ -317,32 +329,67 @@ modal.addEventListener('click', (e) => {
 
 const unlockedBy = (id) => [
   ...STAGES.filter((x) => x.req?.includes(id)).map((x) => x.name),
-  ...PARTS.flatMap((p) => p.reqs.flatMap((r, i) => (r.includes(id) ? [p.name + (i ? ` Lv ${i + 1}` : '')] : []))),
+  ...PARTS.flatMap((p) => p.reqs.flatMap((r, i) => (r.includes(id) ? [G.partName(s, p) + (i ? ` Lv ${i + 1}` : '')] : []))),
   ...TOOLS.filter((t) => t.req.includes(id)).map((t) => t.name),
 ];
 
+const foundChips = (d, particles) => [
+  ...(particles ? PARTICLES.filter((p) => p && d.particles.includes(p.id)).map((p) => `<span><b>${sym(p.sym)}</b>${p.name}</span>`) : []),
+  ...CONSTANTS.filter((c) => d.constants.includes(c.id)).map((c) => `<span><b>${sym(c.sym)}</b>${c.value}</span>`),
+].join('');
+
+// A discovery is two dialogs: first guess what it is, then find out.
+let pending = null; // [discovery, significance] while the guess is open
+function askGuess(d, z) {
+  pending = [d, z];
+  const options = d.guess.options.map((text, i) => ({ text, i, r: Math.random() })).sort((a, b) => a.r - b.r);
+  openModal(`<p class="meta">${z.toFixed(1)}σ. It is real, and nobody knows what it is.</p><h2 tabindex="-1" autofocus>${d.guess.ask}</h2>
+    <ul class="clues">${d.guess.clues.map((c) => `<li>${c}</li>`).join('')}</ul>
+    <div class="guesses">${options.map((o) => `<button class="btn" data-guess="${o.i}">${o.text}</button>`).join('')}</div>
+    <p class="meta">Get it right for +${money(d.reward * G.GUESS_BONUS)}. Get it wrong and we never speak of it.</p>`);
+}
+
+function reveal(d, z, right) {
+  pending = null;
+  const unlocks = unlockedBy(d.id), chips = foundChips(d, false), { hero } = d;
+  const verdict = right ? `You called it. +${money(d.reward * G.GUESS_BONUS)}` : right === false ? 'Not quite. The press release says you knew all along.' : '';
+  openModal(`<div class="stage-light ${hero.group}"><canvas id="burst" aria-hidden="true"></canvas>
+      <i class="ring"></i><i class="ring late"></i><span class="unknown-sym" aria-hidden="true">?</span>
+      <div class="hero"><b class="${hero.sym.length > 3 ? 'long' : ''}">${hero.sym}</b><span>${hero.name}</span></div></div>
+    <div class="told"><div>
+      ${verdict ? `<p class="verdict ${right ? 'good' : ''}">${verdict}</p>` : ''}
+      <h2>${d.name}</h2><p class="meta">${d.title}, ${z.toFixed(1)}σ. In the real world: ${d.year}.</p><p>${d.text}</p>
+      ${chips ? `<div class="found">${chips}</div>` : ''}
+      ${unlocks.length ? `<p class="meta">The Council will now consider: ${unlocks.join(', ')}.</p>` : ''}
+    </div><div class="chart">${smChart([...d.particles, ...(d.composites || [])])}</div></div>
+    <div class="actions"><button class="btn primary" autofocus>Publish, +${money(d.reward)}</button></div>`, 'reveal');
+  modal.querySelector('.actions button').focus({ preventScroll: true });
+  playBurst($('burst'), calm);
+}
+
 G.bus.addEventListener('discovery', ({ detail: { d, z } }) => {
-  const found = [
-    ...PARTICLES.filter((p) => p && d.particles.includes(p.id)).map((p) => `<span><b>${sym(p.sym)}</b>${p.name}</span>`),
-    ...CONSTANTS.filter((c) => d.constants.includes(c.id)).map((c) => `<span><b>${sym(c.sym)}</b>${c.value}</span>`),
-  ].join('');
   if (d.id === 'hh') {
     openModal(`<canvas id="final" role="img" aria-label="Event display with two b-jets, two taus and missing energy"></canvas>
       <h2>CMS has seen you</h2><p class="meta">${d.title}, ${z.toFixed(1)}σ</p><p>${d.text}</p>
       <p>It took ${clock(s.t)}, ${money(s.spent)}, ${s.retractions === 1 ? 'one retraction' : `${s.retractions || 'no'} retractions`} and one proton. You did not survive the collision, but you are in the author list. Somewhere around position 2,900.</p>
-      <div class="found">${found}</div>
+      <div class="found">${foundChips(d, true)}</div>
       <div class="actions"><button class="btn primary" autofocus>Keep looking around</button><button class="btn" data-do="copy">Copy result</button><button class="btn" data-do="restart">Be another proton</button></div>`, 'win');
     drawDetector($('final'), s.stage, s.parts, [finalEvent()], 0);
-  } else {
-    const unlocks = unlockedBy(d.id);
-    openModal(`<h2>${d.name}</h2><p class="meta">${d.title}, ${z.toFixed(1)}σ. In the real world: ${d.year}.</p><p>${d.text}</p>
-      <div class="found">${found}</div>
-      ${unlocks.length ? `<p class="meta">The Council will now consider: ${unlocks.join(', ')}.</p>` : ''}
-      <div class="actions"><button class="btn primary" autofocus>Publish, +${money(d.reward)}</button></div>`);
-  }
+  } else if (d.guess) askGuess(d, z);
+  else reveal(d, z);
   save();
 });
+modal.addEventListener('cancel', (e) => { // Esc skips the guess, not the answer
+  if (!pending) return;
+  e.preventDefault();
+  reveal(...pending);
+});
+$('open-sm').addEventListener('click', () => openModal(`<h2>The Standard Model, so far</h2>
+  <p class="meta">${known('particles').size === PARTICLES.filter(Boolean).length ? 'Everything is made of this. Nothing is blank. Gravity sends its regards.' : 'Everything is made of this. You fill in the blanks.'}</p>${smChart()}
+  <div class="actions"><button class="btn primary" autofocus>Back to work</button></div>`, 'chart-only'));
 modal.addEventListener('close', () => {
+  pending = null;
+  if (modal.className === 'chart-only') return;
   const ready = DISCOVERIES.some((d) => !s.discovered[d.id] && !G.missingFor(s, d).length);
   if (!s.active) showTab(ready || s.won ? 'research' : 'build');
   render();

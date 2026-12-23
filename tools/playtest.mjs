@@ -9,9 +9,11 @@ const mash = Number(process.argv[4] || 0); // grant proposals per second
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 const money = [];
+let current;
+G.bus.addEventListener('discovery', ({ detail: { d } }) => G.guess(current, d.id, Math.random() < skill ? 0 : 1));
 
 function play(verbose) {
-  const s = G.newState();
+  const s = current = G.newState();
   let think = 0, red = 0, standby = 0, crises = 0;
   const seen = {};
   while (!s.won && s.t < 7200) {
