@@ -411,6 +411,17 @@ export const COUNCIL = [
     ] },
 ];
 
+// Budget trouble, no questions asked. `grant` and `power` multiply income and running costs while it
+// lasts; `levy` takes that share of the balance when the time is up, so spend it first.
+export const BUDGET = [
+  { t: 'A contribution is "paused"', d: 'The member state is not leaving. It is reflecting.', secs: 45, grant: 0.35 },
+  { t: 'Exchange rate trouble', d: 'You pay in Swiss francs. You are not paid in Swiss francs.', secs: 50, grant: 0.45 },
+  { t: 'Savings round', d: 'Every department must save 10%. Yours has been asked six times.', secs: 40, grant: 0.35 },
+  { t: 'Electricity price spike', d: 'The beam did not get brighter. The bill did.', secs: 45, power: 2.5 },
+  { t: 'Use it or lose it', d: 'The auditors have noticed that you still have money.', secs: 20, levy: 0.4 },
+  { t: 'The helium invoice', d: 'It is lighter than air. The invoice is not.', secs: 20, levy: 0.3 },
+];
+
 export const INCIDENTS = [
   { t: 'Magnet quench!', d: 'A dipole just stopped being superconducting.', b: 'Dump the beam' },
   { t: 'A weasel is in the transformer', d: 'This really happened, in 2016.', b: 'Open the breaker' },
