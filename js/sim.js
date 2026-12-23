@@ -180,19 +180,23 @@ export function designFlaw(s, d, design) {
 function designQuality(s, d, design) {
   const { good } = d.theory;
   if (d.wrong || design.look !== good.look) return 0;
-  return 0.1 ** blindIn(s, d, design.layers).length * [1, 0.55, 0.1][Math.abs(design.beam - good.beam)];
+  return 0.1 ** blindIn(s, d, design.layers).length * [1, 0.75, 0.25][Math.abs(design.beam - good.beam)];
 }
 export const signalLeft = (s, d) => s.analyses[d.id]?.design?.quality ?? 1;
 // Every layer after the first makes more data to read out.
 export const readoutSpeed = (layers) => 0.85 ** Math.max(0, layers.length - 1);
 
-const REPORT_AT = 0.2;
+const REPORT_AT = 0.12;
+// Fixing what the shift crew complained about is free. They would rather not sit through it again.
+export const setupCost = (s, d) => (s.analyses[d.id]?.report?.flaw ? 0 : d.theory.setup);
 export function runExperiment(s, id, { beam, look, layers }) {
   const d = DISC[id];
-  if (!d?.theory || s.discovered[id] || s.excluded[id] || missingFor(s, d).length || s.funding < d.theory.setup) return false;
+  if (!d?.theory || s.discovered[id] || s.excluded[id] || missingFor(s, d).length) return false;
+  const cost = setupCost(s, d);
+  if (s.funding < cost) return false;
   if (!(beam in [0, 0, 0]) || !look || layers.some((l) => !s.parts[l])) return false;
-  s.funding -= d.theory.setup;
-  s.spent += d.theory.setup;
+  s.funding -= cost;
+  s.spent += cost;
   const design = { beam, look, layers: [...layers] };
   // Judged once, with the detector as it is now: a later upgrade needs a new run.
   s.analyses[id] = { ...emptyAnalysis(), design: { ...design, flaw: designFlaw(s, d, design), quality: designQuality(s, d, design) }, report: null };

@@ -1,7 +1,7 @@
 // Plays the game without a browser to check pacing: node tools/playtest.mjs [runs] [skill]
 // skill is how close to optimal the player is (1 = perfect; 0.6 = casual).
 import * as G from '../js/sim.js';
-import { DISCOVERIES, DEAD_ENDS, STAGES, LOOKS } from '../js/data.js';
+import { DISCOVERIES, DEAD_ENDS, STAGES } from '../js/data.js';
 
 const runs = Number(process.argv[2] || 5);
 const skill = Number(process.argv[3] || 0.7);
@@ -17,7 +17,7 @@ function design(s, d) {
   if (Math.random() < skill) return best;
   const slip = Math.floor(Math.random() * 3);
   if (slip === 0) return { ...best, beam: (best.beam + 1) % 3 };
-  if (slip === 1) return { ...best, look: LOOKS.filter((l) => l.id !== best.look)[Math.floor(Math.random() * 4)].id };
+  if (slip === 1) return { ...best, look: d.theory.looks.filter((l) => l !== best.look)[Math.floor(Math.random() * 2)] };
   return { ...best, layers: best.layers.slice(1) };
 }
 

@@ -76,7 +76,7 @@ function theoryCard(d) {
   const state = G.theoryState(s, d), on = s.active === d.id, missing = G.missingFor(s, d).filter((m) => m !== 'a theory');
   const [tag, note] = {
     open: [money(d.theory.cost), 'A theorist has an idea. Hear them out.'],
-    ready: ['design', missing.length ? `Predictions are in. To test them you need: ${missing.join(', ')}.` : 'Predictions are in. Design an experiment to test them.'],
+    ready: ['design', missing.length ? `The hints are in. To test them you need: ${missing.join(', ')}.` : 'The hints are in. Design an experiment to test them.'],
     running: [on ? 'running' : 'paused', s.analyses[d.id]?.report?.flaw ? 'The shift crew has doubts about your design.' : 'Taking data.'],
   }[state];
   return `<button class="card ${on ? 'active' : 'can'}" data-node="${d.id}"><div class="row"><b>${d.code}</b><span>${tag}</span></div><p>${note}</p></button>`;
@@ -351,7 +351,7 @@ function openNode(d) {
   else if (state === 'open') {
     const short = s.funding < d.theory.cost;
     openModal(`<h2>${d.code}</h2><p>${d.theory.pitch}</p>
-      <p class="meta">Pay for the calculation and you get three predictions. Then you design an experiment that can see it. Theories can be wrong. They do not come with a refund.</p>
+      <p class="meta">Pay for the calculation and you get three hints. Then you design an experiment that can see it. Theories can be wrong. They do not come with a refund.</p>
       <div class="actions"><button class="btn primary" data-fund="${d.id}" ${short ? 'disabled' : 'autofocus'}>${short ? 'Needs' : 'Fund the theory,'} ${money(d.theory.cost)}</button><button class="btn">Not now</button></div>`);
   } else if (state === 'running' && s.active !== d.id) G.startAnalysis(s, d.id);
   else designDialog(d);
@@ -375,19 +375,21 @@ function designDialog(d) {
   const pick = (type, name, value, on, title, note, off) => `<label class="pick ${off ? 'off' : ''}"><input type="${type}" name="${name}" value="${value}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${title}</b>${note ? `<small>${note}</small>` : ''}</span></label>`;
   const layers = PARTS.filter((p) => p.id !== 'scint' && (s.parts[p.id] || !p.reqs[0].some((id) => !s.discovered[id])));
   const flaw = s.analyses[d.id]?.report?.flaw;
-  openModal(`<h2 tabindex="-1" autofocus>${d.code}</h2><p>The theory predicts:</p>
-    <ul class="clues">${d.theory.predicts.map((c) => `<li>${c}</li>`).join('')}</ul>
-    ${flaw ? `<p class="need">Shift report: ${s.analyses[d.id].report.text}</p>` : ''}
-    <fieldset><legend>1. Beam</legend><div class="picks three">${BEAMS.map((b, i) => pick('radio', 'beam', i, draft.beam === i, `${b.name}, ${b.energy[d.stage]}`, b.desc)).join('')}</div></fieldset>
-    <fieldset><legend>2. Layers to read out <em id="readout"></em></legend><div class="picks">${layers.map((p) => pick('checkbox', 'layers', p.id, draft.layers.includes(p.id), G.partName(s, p), s.parts[p.id] ? (p.costs.length > 1 ? `Level ${s.parts[p.id]}` : '') : `Not built yet: ${money(p.costs[0])} under Build`, !s.parts[p.id])).join('')}</div></fieldset>
-    <fieldset><legend>3. Look for</legend><div class="picks">${LOOKS.map((l) => pick('radio', 'look', l.id, draft.look === l.id, l.name)).join('')}</div></fieldset>
+  const wrong = flaw && (flaw === 'look' || flaw === 'beam' ? flaw : 'layers');
+  const head = (part, title) => `<legend>${title}</legend><p class="hint">${d.theory.predicts[part]}</p>${wrong === part ? `<p class="need">Change this. ${s.analyses[d.id].report.text}</p>` : ''}`;
+  openModal(`<h2 tabindex="-1" autofocus>${d.code}</h2><p class="meta">Three choices. The theory has a hint for each.</p>
+    <fieldset>${head('beam', '1. How hard to hit')}<div class="picks three">${BEAMS.map((b, i) => pick('radio', 'beam', i, draft.beam === i, `${b.name}, ${b.energy[d.stage]}`, b.desc)).join('')}</div></fieldset>
+    <fieldset>${head('layers', '2. Which layers to read out')}<div class="picks">${layers.map((p) => pick('checkbox', 'layers', p.id, draft.layers.includes(p.id), G.partName(s, p), `${p.sees} ${s.parts[p.id] ? (s.parts[p.id] > 1 ? `Level ${s.parts[p.id]}.` : '') : `<em>Not built yet: ${money(p.costs[0])} under Build.</em>`}`, !s.parts[p.id])).join('')}</div><p class="meta" id="readout"></p></fieldset>
+    <fieldset>${head('look', '3. What to look for')}<div class="picks three">${d.theory.looks.map((id) => LOOKS.find((l) => l.id === id)).map((l) => pick('radio', 'look', l.id, draft.look === l.id, l.name)).join('')}</div></fieldset>
     <div class="actions"><button class="btn primary" id="run" data-run="${d.id}"></button><button class="btn">${old ? 'Keep the old design' : 'Not now'}</button></div>`, 'design');
+  modal.querySelector('fieldset .need')?.parentElement.scrollIntoView({ block: 'nearest' }); // on a phone it is below the fold
+  const cost = G.setupCost(s, d);
   const refresh = () => {
     const speedNow = Math.round(G.readoutSpeed(draft.layers) * 100);
-    $('readout').textContent = `${speedNow}% speed. Each extra layer slows the run.`;
-    const problem = missing.length ? `Needs ${missing.join(', ')}` : draft.beam === null ? 'Choose a beam' : !draft.look ? 'Choose what to look for' : s.funding < d.theory.setup ? `Needs ${money(d.theory.setup)}` : '';
+    $('readout').textContent = draft.layers.length ? `Running at ${speedNow}% speed. Every extra layer slows it down, so read out only what you need.` : 'Choose at least one.';
+    const problem = missing.length ? `Needs ${missing.join(', ')}` : draft.beam === null ? 'Choose a beam' : !draft.layers.length ? 'Choose a layer' : !draft.look ? 'Choose what to look for' : s.funding < cost ? `Needs ${money(cost)}` : '';
     $('run').disabled = !!problem;
-    $('run').textContent = problem || `${old ? 'Start again with this' : 'Run it'}, ${money(d.theory.setup)}`;
+    $('run').textContent = problem || `${old ? 'Start again with this' : 'Run it'}, ${cost ? money(cost) : 'free'}`;
   };
   modal.onchange = ({ target }) => {
     if (target.name === 'beam') draft.beam = Number(target.value);

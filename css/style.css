@@ -153,13 +153,15 @@ dialog h2:focus { outline: none; }
 dialog.design { width: min(680px, calc(100vw - 32px)); }
 .btn.small { padding: 4px 10px; font-size: 13px; margin-top: 6px; }
 fieldset { border: 0; padding: 0; margin-top: 16px; min-width: 0; }
-legend { font-weight: 600; padding: 0; margin-bottom: 7px; } legend em { font-style: normal; font-weight: 400; font-size: 13px; color: var(--muted); margin-left: 8px; }
+legend { font-weight: 600; padding: 0; margin-bottom: 7px; }
+fieldset p { margin: 0 0 8px; font-size: 14.5px; } fieldset .hint { color: var(--gold); } fieldset .need { color: var(--red) !important; } fieldset .meta { margin: 7px 0 0; font-size: 13px; }
 .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .picks.three { grid-template-columns: repeat(3, 1fr); }
 .pick { display: flex; gap: 9px; align-items: baseline; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; cursor: pointer; }
 .pick:hover:not(.off) { border-color: #37558a; }
 .pick:has(:checked) { border-color: var(--cyan); }
 .pick:has(:focus-visible) { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .pick input { accent-color: var(--cyan); } .pick b { font-weight: 600; font-size: 14px; } .pick small { display: block; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.pick em { font-style: normal; color: var(--text); }
 .pick.off { cursor: default; background: none; } .pick.off b { color: var(--muted); }
 
 dialog.reveal { width: min(860px, calc(100vw - 32px)); padding: 0; }
