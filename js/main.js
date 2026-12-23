@@ -68,7 +68,7 @@ function treeView() {
     const [x, y] = pos(d.id), state = d.theory ? G.theoryState(s, d) : s.discovered[d.id] ? 'done' : actionable(d) ? 'ready' : 'closed';
     const label = state === 'excluded' ? '✕' : state === 'done' ? (d.hero?.sym || 'HH') : d.id === 'hh' ? 'HH' : state === 'closed' ? '?' : state === 'open' ? 'idea' : state === 'running' ? 'run' : 'test';
     const name = state === 'closed' ? 'Not thought of yet' : G.describe(s, d).name;
-    return `<button class="node ${state} ${s.active === d.id ? 'active' : ''}" style="left:${x}%;top:${y}px" data-node="${d.id}" title="${name}" aria-label="${name}" ${state === 'closed' ? 'disabled' : ''}>${label}</button>`;
+    return `<button class="node ${state} ${label.length > 3 && state === 'done' ? 'long' : ''} ${s.active === d.id ? 'active' : ''}" style="left:${x}%;top:${y}px" data-node="${d.id}" title="${name}" aria-label="${name}" ${state === 'closed' ? 'disabled' : ''}>${label}</button>`;
   }).join('');
   return `<div class="tree" style="height:${7 * ROW + 40}px"><svg viewBox="0 0 100 ${7 * ROW + 40}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>
     <span class="branch">Matter</span><span class="branch right">Forces</span>${nodes}</div>`;
@@ -316,11 +316,11 @@ function renderAnalysis() {
   bar.style.width = `${Math.max(0, Math.min(100, (z / 7) * 100))}%`;
   bar.style.background = z >= 5 ? 'var(--green)' : z >= 3 ? 'var(--gold)' : 'var(--muted)';
   const claim = $('claim');
-  const found = z >= 5 && !hasCap;
+  const found = z >= 5 && !hasCap && !(d.wrong && s.evidence[d.id]);
   claim.textContent = found ? 'Claim discovery' : z >= 3 ? (s.evidence[d.id] ? 'Evidence published' : 'Publish evidence') : 'Claim it anyway';
   claim.className = `btn primary ${found ? '' : z >= 3 ? 'evidence' : 'risky'}`;
   claim.disabled = s.t < an.cooldown || (!found && z >= 3 && !!s.evidence[d.id]);
-  drawPlot(plot, d, an, an.design ? `beam: ${BEAMS[an.design.beam].energy[d.stage]}` : `√s = ${STAGES[s.stage].energy}`);
+  drawPlot(plot, d, an, an.design ? beamsFor(d)[an.design.beam].name : `√s = ${STAGES[s.stage].energy}`);
 }
 
 // ---------- header ----------
@@ -371,6 +371,7 @@ modal.addEventListener('click', (e) => {
 });
 
 // ---------- theories and experiments ----------
+const beamsFor = (d) => BEAMS[d.boost?.[STAGES[s.stage].id] ? STAGES[s.stage].id : d.stage];
 const drafts = {}; // half-finished designs, kept while the dialog is closed
 $('exclude').addEventListener('click', () => G.exclude(s));
 $('redesign').addEventListener('click', () => designDialog(G.DISC[s.active]));
@@ -412,8 +413,8 @@ function designDialog(d) {
   const wrong = flaw && (flaw === 'look' || flaw === 'beam' ? flaw : 'layers');
   const head = (part, title) => `<legend>${title}</legend><p class="hint">${d.theory.predicts[part]}</p>${wrong === part ? `<p class="need">Change this. ${s.analyses[d.id].report.text}</p>` : ''}`;
   openModal(`<h2 tabindex="-1" autofocus>${d.code}</h2><p class="meta">Smash protons together, read out the detector, and pick what to search the data for. The yellow lines are what the theory predicts.</p>
-    <fieldset>${head('beam', '1. How hard to hit')}<div class="picks three">${BEAMS.map((b, i) => pick('radio', 'beam', i, draft.beam === i, `${b.name}, ${b.energy[d.stage]}`, b.desc)).join('')}</div></fieldset>
-    <fieldset>${head('layers', '2. Which layers to read out')}<div class="picks three">${layers.map((p) => pick('checkbox', 'layers', p.id, draft.layers.includes(p.id), G.partName(s, p), `${p.sees} ${s.parts[p.id] ? (s.parts[p.id] > 1 ? `Level ${s.parts[p.id]}.` : '') : `<em>Not built yet: ${money(p.costs[0])} under Build.</em>`}`, !s.parts[p.id])).join('')}</div><p class="meta" id="readout"></p></fieldset>
+    <fieldset>${head('beam', d.stage === 'ps' || d.stage === 'sps' ? '1. How hard to hit' : '1. How many collisions at once')}<div class="picks three">${beamsFor(d).map((b, i) => pick('radio', 'beam', i, draft.beam === i, b.name, b.desc)).join('')}</div></fieldset>
+    <fieldset>${head('layers', '2. Which layers to read out')}<div class="picks three">${layers.map((p) => pick('checkbox', 'layers', p.id, draft.layers.includes(p.id), G.partName(s, p), `${p.sees} ${s.parts[p.id] ? (p.costs.length > 1 ? `<em>Level ${s.parts[p.id]}.</em>` : '') : `<em>Not built yet: ${money(p.costs[0])} under Build.</em>`}`, !s.parts[p.id])).join('')}</div><p class="meta" id="readout"></p></fieldset>
     <fieldset>${head('look', '3. What to look for')}<div class="picks three">${d.theory.looks.map((id) => LOOKS.find((l) => l.id === id)).map((l) => pick('radio', 'look', l.id, draft.look === l.id, l.name, l.desc)).join('')}</div></fieldset>
     <div class="actions"><button class="btn primary" id="run" data-run="${d.id}"></button><button class="btn">${old ? 'Keep the old design' : 'Not now'}</button></div>`, 'design');
   modal.querySelector('fieldset .need')?.parentElement.scrollIntoView({ block: 'nearest' }); // on a phone it is below the fold

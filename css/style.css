@@ -119,6 +119,7 @@ button.card:hover:not(:disabled) { border-color: var(--cyan); }
 .node:disabled { cursor: default; }
 .node.open, .node.ready, .node.running { border: 1px solid var(--gold); color: var(--gold); }
 .node.done { border: 1px solid var(--cyan); color: var(--text); font: 600 16px Georgia, serif; }
+.node.done.long { font-size: 12.5px; padding: 0 5px; }
 .node.excluded { border: 1px solid var(--red); color: var(--red); }
 .node.active { background: var(--gold); color: #1a1303; font-weight: 650; }
 .node:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--line); }

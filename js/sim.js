@@ -187,7 +187,11 @@ function designQuality(s, d, design) {
   if (d.wrong || design.look !== good.look) return 0;
   return 0.1 ** blindIn(s, d, design.layers).length * [1, 0.75, 0.25][Math.abs(design.beam - good.beam)];
 }
-export const signalLeft = (s, d) => s.analyses[d.id]?.design?.quality ?? 1;
+export function signalLeft(s, d) {
+  const an = s.analyses[d.id];
+  if (d.fluke && an?.design && !an.design.flaw) return an.p < d.fluke ? 1 : 0; // looks real, then fades
+  return an?.design?.quality ?? 1;
+}
 // Every layer after the first makes more data to read out.
 export const readoutSpeed = (layers) => 0.85 ** Math.max(0, layers.length - 1);
 
@@ -211,7 +215,7 @@ export function runExperiment(s, id, { beam, look, layers }) {
 }
 
 // With a full dataset and still no bump, either the design is bad, or the theory is.
-export const canExclude = (s) => !!s.analyses[s.active]?.design && s.analyses[s.active].p >= 1;
+export const canExclude = (s) => !!s.analyses[s.active]?.design && !DISC[s.active].cap && s.analyses[s.active].p >= 1;
 export function exclude(s) {
   const d = DISC[s.active], an = s.analyses[s.active];
   if (!canExclude(s)) return null;
@@ -289,7 +293,7 @@ function collect(s, dt, lumi) {
       an.B[i] += poisson(bkg[i] * dp);
       an.meanB[i] += bkg[i] * dp;
     }
-    if (an.p >= cap) reprocess(an, sig, bkg);
+    if (an.p >= cap && !an.design?.flaw) reprocess(an, sig, bkg);
   }
   if (an.design && !an.report && an.p >= REPORT_AT) {
     const { flaw } = an.design;
@@ -326,7 +330,7 @@ export function claim(s) {
       s.evidence[d.id] = s.t;
       const bonus = d.reward * 0.25;
       s.funding += bonus;
-      log(s, `Evidence (${z.toFixed(1)}σ) for ${describe(s, d).short}. +${bonus.toFixed(1)} MCHF. The word "discovery" is not allowed yet.`, 'good');
+      log(s, `Evidence (${z.toFixed(1)}σ) for ${describe(s, d).short}. +${bonus.toFixed(1)} MCHF. ${z >= DISCOVERY_Z ? 'The other experiment does not see it, so no discovery.' : 'The word "discovery" is not allowed yet.'}`, 'good');
       emit('evidence', { d, z });
       emit('change');
     } else {
@@ -376,8 +380,9 @@ export function buy(s, key) {
     // A new machine that changes the signal rate means a new dataset.
     for (const d of DISCOVERIES) {
       if (d.boost?.[id] && s.analyses[d.id]) {
-        delete s.analyses[d.id];
-        if (s.active === d.id) startAnalysis(s, d.id);
+        const { design } = s.analyses[d.id];
+        s.analyses[d.id] = emptyAnalysis();
+        if (design) Object.assign(s.analyses[d.id], { design, report: null });
       }
     }
     log(s, `${item.name} is online: ${item.sub}.`, 'good'); emit('stage', STAGES[s.stage]);
